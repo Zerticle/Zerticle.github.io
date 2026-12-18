@@ -26,7 +26,15 @@ const T = {
   rollWeight: 3.6,               // how much shifting your weight helps
   rollCrash: 38 * Math.PI / 180,
   roadHalf: 5,
-  wheelieMin: 6 * Math.PI / 180, // counts as a wheelie above this
+  wheelieMin: 6 * Math.PI / 180, // one wheel off the ground (for side-to-side balance)
+  dropLine: 18 * Math.PI / 180,  // once up, falling below this ends the wheelie
+  zoneDrop: 2.2,                 // how hard the front falls back before you get it past the drop line
+  popK: 2.6,                     // nose-up kick from a perfect pop
+  liftMax: 13.41,                // m/s (30 mph): no popping it up above this
+  engBrake: 2.2,                 // m/s² of engine braking with the throttle shut
+  fkK: 90, fkC: 4,               // fork spring and damping
+  fkFull: 1.0,                   // fork dive that counts as a perfect pop
+  liftHard: 0.25,                // how much harder a pop gets at 30 mph
 };
 const T0 = { ...T };
 // The rider's hips ride with the bike; the torso stays more upright, so the
@@ -411,12 +419,15 @@ let best = 0;
 let shake = 0, crashT = 0, msgT = 0;
 function freshState() {
   return {
-    dist: 0, v: 6, x: 0, heading: 0,
+    dist: 0, v: 0, x: 0, heading: 0,
     th: 0, om: 0,             // pitch (rad), pitch rate
     ph: 0, pom: 0,            // roll (rad, + = right), roll rate
     distub: 0,                // wandering sideways disturbance
     wheelie: 0, runTotal: 0, runBest: 0, inWheelie: false,
-    gear: 0, rpm: 1500, accel: 0,
+    gear: 0, rpm: 1100, accel: 0,
+    up: false, dropping: false,  // wheelie established / front coming down
+    fk: 0, fkv: 0,               // fork compression and its rate
+    offT: 1, fkSnap: 0, prevGas: 0, held: false, lastPop: -1,
     crash: null, nextBump: 160,
     wheelSpin: 0,
   };
@@ -467,7 +478,7 @@ function crash(why) {
   thud(0.7);
   document.getElementById('overTitle').textContent = why === 'loop' ? 'LOOPED IT!' : 'DOWN SHE GOES';
   document.getElementById('overWhy').textContent = why === 'loop'
-    ? 'Too far past the balance point: tap the rear brake to bring the nose down.'
+    ? 'Went past 12 o\'clock with no rear brake. Cover the brake and tap it to bring the nose back.'
     : why === 'side' ? 'Tipped over sideways: shift your weight against the lean.'
     : 'Ran out of road.';
   const rec = s.runBest >= best && s.runBest > 0, u = distUnit();
@@ -501,25 +512,68 @@ function step(dt, inp) {
   const g = B.gears.findIndex(top => s.v < top * 0.97);
   s.gear = g < 0 ? B.gears.length - 1 : g;
   const power = T.maxAccel * Math.max(0, 1 - s.v / T.topSpeed) * (1.15 - s.gear * 0.06);
-  const engineA = inp.gas * power;
+  // brake on at a standstill holds the bike: the throttle just revs it (clutch in)
+  const held = inp.brake > 0.5 && s.v < 0.6 && !up;
+  const engineA = held ? 0 : inp.gas * power;
   const brakeA = inp.brake * T.brakeDecel * (s.v > 0.3 ? 1 : 0);
-  const drag = 0.004 * s.v * s.v + 0.25 + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);
-  s.accel = engineA - brakeA - drag;
-  s.v = Math.max(0, s.v + s.accel * dt);
+  const brakeP = inp.brake * T.brakeDecel * (s.v > 0.3 || up ? 1 : 0);   // nose-down moment, even rolling slowly
+  const engBrake = (1 - inp.gas) * T.engBrake * Math.min(1, s.v / 3) * (1.2 - s.gear * 0.12);
+  const drag = 0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);
+  s.accel = engineA - brakeA - drag - engBrake;
+  s.v = held ? 0 : Math.max(0, s.v + s.accel * dt);
   const lo = s.gear === 0 ? 0 : B.gears[s.gear - 1] * 0.8;
-  const target = 1400 + (B.redline - 1400) * Math.min(1, Math.max(0, (s.v - lo) / (B.gears[s.gear] - lo)));
-  s.rpm += (target + inp.gas * 900 - s.rpm) * Math.min(1, dt * 8);
+  let target = 1100 + (B.redline - 1100) * Math.min(1, Math.max(0, (s.v - lo) / (B.gears[s.gear] - lo)));
+  if (held) target = 1100 + inp.gas * (B.redline * 0.97 - 1100);            // free revving
+  else if (s.gear === 0) target = Math.max(target, 1100 + inp.gas * 0.22 * B.redline);  // clutch slip
+  s.rpm += (target + (held ? 0 : inp.gas * 700) - s.rpm) * Math.min(1, dt * (held ? 1.7 : 8));
+
+  // forks: rolling off (or braking) dives the front, snapping the throttle back
+  // on unloads it. Popping right as the fork bottoms out gives the biggest lift.
+  const fkTarget = Math.max(-0.4, Math.min(1, -s.accel / 5));
+  s.fkv += (T.fkK * (fkTarget - s.fk) - T.fkC * s.fkv) * dt;
+  s.fk += s.fkv * dt;
+
+  // the pop: a quick snap of the throttle after rolling off, or letting go of the
+  // brake with the engine revved (a clutch dump) from a standstill.
+  if (inp.gas >= 0.3 && s.offT === 0) s.fkSnap = s.fk;   // fork as the snap starts
+  s.offT = inp.gas < 0.3 ? 0 : s.offT + dt;
+  let pop = 0;
+  const canLift = s.gear < B.liftGear && s.v <= T.liftMax;
+  const harder = 1 - T.liftHard * Math.min(1, s.v / T.liftMax) ** 1.3;   // faster = harder
+  if (s.held && !held && inp.gas > 0.5) {
+    const f = s.rpm / B.redline;                                        // sweet spot ~65% of redline
+    pop = Math.max(0, 1 - ((f - 0.65) / 0.16) ** 2);
+  } else if (!held && s.prevGas < 0.8 && inp.gas >= 0.8 && s.offT < 0.45) {
+    pop = Math.min(1, Math.max(0, s.fkSnap) / T.fkFull) * (power / (T.maxAccel * 1.15)) * harder;
+  }
+  s.held = held; s.prevGas = inp.gas;
+  if (pop > 0) {
+    s.lastPop = canLift ? pop : 0;
+    if (canLift && !s.up && !s.dropping && s.th < T.dropLine) s.om += T.popK * pop;
+  }
 
   // pitch: gravity pulls away from the balance point, drive lifts, rear brake drops
-  let al = -T.gravity * Math.cos(s.th + (Math.PI / 2 - T.balance))
-    + T.drive * engineA - T.brake * brakeA - T.pitchDamp * s.om;
+  let al;
+  if (s.dropping) {
+    al = -4 - T.brake * brakeP;                     // past saving: the front comes down
+  } else if (!s.up) {
+    // not up yet: the engine alone can't hold it, only a good pop gets it past the drop line
+    al = up ? -T.zoneDrop * (2 - inp.gas) - T.brake * brakeP - T.pitchDamp * s.om : 0;
+  } else {
+    al = -T.gravity * Math.cos(s.th + (Math.PI / 2 - T.balance))
+      + T.drive * engineA - T.brake * brakeP - T.pitchDamp * s.om;
+  }
   if (!up && al < 0) { al = 0; if (s.om < 0) s.om = 0; }   // front wheel takes the load
   s.om += al * dt;
   s.th += s.om * dt;
   if (s.th <= 0) {
     if (s.om < -1.2) { shake = Math.min(1, shake - s.om * 0.25); thud(-s.om * 0.12); }
     s.th = 0; s.om = s.om < -0.6 ? -s.om * 0.15 : 0;
+    s.dropping = false;
   }
+  if (!s.up && !s.dropping && s.th > T.dropLine) s.up = true;
+  if (s.up && s.th < T.dropLine) { s.up = false; s.dropping = true; }
+  // past 12 o'clock (the balance point) only the rear brake brings it back
   if (s.th > T.loopOut) return crash('loop');
 
   // roll: stable on two wheels; on one wheel it tips unless you counter it.
@@ -551,8 +605,8 @@ function step(dt, inp) {
   s.wheelSpin += dd / B.wheelR;
 
   // wheelie distance
-  if (wheelie) { s.inWheelie = true; s.wheelie += dd; s.runTotal += dd; }
-  else if (s.inWheelie && s.th < 0.01) endWheelie();
+  if (s.up) { s.inWheelie = true; s.wheelie += dd; s.runTotal += dd; }
+  else if (s.inWheelie) endWheelie();
 
   // speed bumps
   if (s.dist + 300 > s.nextBump) {
@@ -639,7 +693,7 @@ function updateWorld(dt) {
   yawG.position.set(s.x, 0, z);
   yawG.rotation.y = -s.heading;
   rollG.rotation.z = -s.ph;
-  pitchG.rotation.x = s.th;
+  pitchG.rotation.x = s.th - (s.th < 0.02 ? s.fk * 0.025 : 0);   // fork dive when you roll off
   P.front.rotation.x = -s.wheelSpin;
   P.rear.rotation.x = -s.wheelSpin;
   dashT -= dt;
@@ -711,20 +765,25 @@ function updateHud(dt, inp) {
   document.getElementById('runDist').textContent = fmtDist(s.runTotal, 0);
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) document.getElementById('msg').classList.remove('show'); }
 
-  // angle gauge: half dial from 0 to 100 degrees
+  // angle gauge: flat on the left, this bike's balance point at 12 o'clock,
+  // going over backwards on the right
   const g = gaugeCtx, W = 260, H = 150, cx = W / 2, cy = 128, R = 104;
   g.clearRect(0, 0, W, H);
   g.fillStyle = 'rgba(10,12,20,.5)';
   g.beginPath(); g.arc(cx, cy, R + 14, Math.PI, 0); g.lineTo(cx + R + 14, H); g.lineTo(cx - R - 14, H); g.fill();
-  const ang = (deg) => Math.PI + (deg / 100) * Math.PI;
+  const bp = T.balance * DEG, lo = T.loopOut * DEG, dl = T.dropLine * DEG;
+  const ang = (d) => d <= bp ? Math.PI + (d / bp) * Math.PI / 2
+    : 1.5 * Math.PI + Math.min(1, (d - bp) / (lo - bp)) * Math.PI / 2;
   const band = (a, b, col) => { g.strokeStyle = col; g.lineWidth = 14; g.beginPath(); g.arc(cx, cy, R, ang(a), ang(b)); g.stroke(); };
-  const bp = T.balance * DEG, lo = T.loopOut * DEG;   // green zone sits on this bike's balance point
-  band(0, bp - 27, 'rgba(255,255,255,.25)');
-  band(bp - 27, bp - 12, 'rgba(255,210,63,.8)');
-  band(bp - 12, bp + 8, 'rgba(80,230,110,.95)');
-  band(bp + 8, lo - 6, 'rgba(255,150,40,.9)');
-  band(lo - 6, 100, 'rgba(240,50,40,.95)');
-  const deg = Math.min(100, s.th * DEG);
+  band(0, dl, 'rgba(150,30,30,.8)');                 // below the drop line: wheelie's over
+  band(dl, bp - 25, 'rgba(255,255,255,.25)');
+  band(bp - 25, bp - 12, 'rgba(255,210,63,.8)');
+  band(bp - 12, bp, 'rgba(80,230,110,.95)');
+  band(bp, lo - 6, 'rgba(255,150,40,.9)');           // past 12: rear brake only
+  band(lo - 6, lo, 'rgba(240,50,40,.95)');
+  g.strokeStyle = '#fff'; g.lineWidth = 2;           // 12 o'clock tick
+  g.beginPath(); g.moveTo(cx, cy - R - 9); g.lineTo(cx, cy - R + 9); g.stroke();
+  const deg = Math.min(lo, s.th * DEG);
   g.save(); g.translate(cx, cy); g.rotate(ang(deg));
   g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(R - 34, 0); g.lineTo(R + 6, 0); g.stroke();
   g.restore();
@@ -739,6 +798,21 @@ function updateHud(dt, inp) {
   g.fillText(fmtSpeed(s.v), cx, cy - 6);
   g.font = '11px Trebuchet MS, sans-serif';
   g.fillText((imperial ? 'MPH' : 'KM/H') + ' · GEAR ' + (s.gear + 1), cx, cy + 10);
+  // can it be popped right now?
+  if (!s.up) {
+    const ok = s.gear < B.liftGear && s.v <= T.liftMax;
+    const why = ok ? (s.held ? 'REV IT · LET GO' : 'POP READY')
+      : s.gear >= B.liftGear ? 'GEAR TOO HIGH' : 'TOO FAST';
+    g.font = 'bold 11px Trebuchet MS, sans-serif';
+    g.fillStyle = ok ? '#7dff9a' : 'rgba(255,255,255,.45)';
+    g.fillText(why, cx, cy - 74);
+    if (s.held) {                                   // rev meter with the launch sweet spot
+      const bw = 70, bx = cx - bw / 2, by = cy - 70, f = Math.min(1, s.rpm / B.redline);
+      g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(bx, by, bw, 6);
+      g.fillStyle = 'rgba(80,230,110,.6)'; g.fillRect(bx + bw * 0.55, by, bw * 0.2, 6);
+      g.fillStyle = '#fff'; g.fillRect(bx, by + 1, bw * f, 4);
+    }
+  }
   // input bars
   g.fillStyle = 'rgba(80,230,110,.9)'; g.fillRect(W - 14, H - 4 - inp.gas * 60, 8, inp.gas * 60);
   g.fillStyle = 'rgba(240,60,50,.9)'; g.fillRect(6, H - 4 - inp.brake * 60, 8, inp.brake * 60);
@@ -758,13 +832,15 @@ function updateAudio(inp) {
 
 // ---------------------------------------------------------------- loop
 let last = performance.now(), acc = 0;
+// handle for automated testing / tinkering in the console
+const api = { get state() { return state; }, get s() { return s; }, get B() { return B; }, T, startRun, setBike, step, frozen: false };
 const FIXED = 1 / 120;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now; t += dt;
   const inp = readInput(dt);
   acc += dt;
-  while (acc >= FIXED) { step(FIXED, inp); acc -= FIXED; }
+  while (acc >= FIXED) { if (!api.frozen) step(FIXED, inp); acc -= FIXED; }
   updateWorld(dt);
   if (state !== 'title') updateHud(dt, inp);
   updateAudio(inp);
@@ -775,5 +851,4 @@ for (const p of props) { p.obj.position.z = -(Math.random() * SPAN - 20); p.plac
 setBike(B.id);
 requestAnimationFrame(frame);
 
-// handle for automated testing / tinkering in the console
-window.wheelie = { get state() { return state; }, get s() { return s; }, T, startRun, setBike };
+window.wheelie = api;
