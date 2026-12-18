@@ -719,7 +719,9 @@ function step(dt, inp) {
   if (!up && al < 0) { al = 0; if (s.om < 0) s.om = 0; }   // front wheel takes the load
   s.om += al * dt;
   s.th += s.om * dt;
-  if (s.th <= 0) {
+  // a front wheel resting a hair off the ground counts as down. Without this
+  // a brake catch could leave the bike stuck "coming down" with no pops allowed.
+  if (s.th <= 0.0005 && s.om <= 0) {
     if (s.om < -1.2) { shake = Math.min(1, shake - s.om * 0.25); thud(-s.om * 0.12); }
     s.th = 0; s.om = s.om < -0.6 ? -s.om * 0.15 : 0;
     s.dropping = false;
