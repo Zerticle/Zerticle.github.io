@@ -928,10 +928,10 @@ function updateHud(dt, inp) {
   const tick = (d, len) => { const a = ang(d); g.beginPath();
     g.moveTo(cx + Math.cos(a) * (R - len), cy + Math.sin(a) * (R - len));
     g.lineTo(cx + Math.cos(a) * (R + len), cy + Math.sin(a) * (R + len)); g.stroke(); };
-  g.strokeStyle = '#fff'; g.lineWidth = 2;
-  tick(bp, 9);                                       // 12 o'clock
+  // clutch-in coasting height: with no drive the bike only stays up right at
+  // its balance point (12 o'clock), so that's where the orange mark sits
   g.strokeStyle = '#ff9a2e'; g.lineWidth = 3;
-  tick(dl, 9);                                       // coasting height: below it the front comes down
+  tick(bp, 10);
   const deg = Math.min(lo, s.th * DEG);
   g.save(); g.translate(cx, cy); g.rotate(ang(deg));
   g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(R - 34, 0); g.lineTo(R + 6, 0); g.stroke();
