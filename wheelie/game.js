@@ -49,6 +49,8 @@ const T = {
   coastWin: 5 * Math.PI / 180,   // just past 12 o'clock: a flat spot where it coasts with no gas or brake
   coastDamp: 2.4,                // how quickly it settles in that window
   coastV: 5.4,                   // m/s (12 mph): slower than this in the window and it sinks back
+  overPull: 0.6,                 // past the coasting window it always tips over unless braked
+  greenW: 12 * Math.PI / 180,    // the green balance zone below 12 o'clock
   coastPull: 0.7,                // how gently it sinks
 };
 const T0 = { ...T };
@@ -631,8 +633,12 @@ function step(dt, inp) {
   s.cutT = Math.max(0, s.cutT - dt);
   // rev limiter: in gear with the clutch out, hitting redline cuts the engine
   // in bursts. On the back wheel that drops the nose.
-  if (inGear && lever < 0.1 && wheelRpm >= B.redline * 0.995) s.onLimit = true;
-  if (!inGear || lever >= 0.1 || wheelRpm < B.redline * 0.96) s.onLimit = false;   // cut holds till revs fall back
+  // up in the green (or higher) the bike is balancing, not accelerating: it
+  // can't reach the limiter in gear. Only low on the back wheel (or on the
+  // ground) does redline cut in and drop it.
+  const greenUp = s.up && s.th >= T.balance - T.greenW;
+  if (inGear && lever < 0.1 && wheelRpm >= B.redline * 0.995 && !greenUp) s.onLimit = true;
+  if (!inGear || lever >= 0.1 || wheelRpm < B.redline * 0.96 || greenUp) s.onLimit = false;   // cut holds till revs fall back
   if (s.onLimit) { s.cutT = Math.max(s.cutT, dt * 2); s.limiter = 0.4; }
   s.limiter = Math.max(0, (s.limiter || 0) - dt);
   s.gasA = s.up ? s.gasA + (inp.gas - s.gasA) * Math.min(1, dt / T.gasLag) : inp.gas;
@@ -673,7 +679,11 @@ function step(dt, inp) {
   const brakeP = inp.brake * T.brakeDecel * (s.v > 0.3 || up ? 1 : 0);   // nose-down moment, even rolling slowly
   const drag = 0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);
   s.accel = driveA - brakeA - drag;
-  s.v = held ? 0 : Math.max(0, s.v + (driveA * T.speedGain - brakeA - drag) * dt);
+  // in the green the drive holds the nose up instead of adding speed past ~97% revs
+  const speedA = greenUp && inGear && lever < 0.1 && wheelRpm >= B.redline * 0.97 ? Math.min(0, driveA) : driveA;
+  s.v = held ? 0 : Math.max(0, s.v + (speedA * T.speedGain - brakeA - drag) * dt);
+  // clutch in, free revving into redline: dump it now and it goes over
+  s.freeRed = lever > 0.5 && s.rpm >= B.redline * 0.95;
   // engine braking (throttle shut, or the limiter cutting) pulls the nose down a bit
   // bouncing off the limiter gives no lift at all: the nose comes down
   const engineA = s.limiter > 0 ? Math.min(0, driveA) * 0.5 : driveA > 0 ? driveA : coasting ? 0 : driveA * 0.5;
@@ -688,7 +698,7 @@ function step(dt, inp) {
   // clutch with the engine revved.
   if (inp.gas >= 0.3 && s.offT === 0) s.fkSnap = s.fk;   // fork as the snap starts
   s.offT = inp.gas < 0.3 ? 0 : s.offT + dt;
-  if (lever > 0.85) { s.inT = 0; s.dumpRpm = s.rpm - wheelRpm; s.dumpHead = Math.max(0.05, 1 - wheelRpm / B.redline); } else s.inT += dt;
+  if (lever > 0.85) { s.inT = 0; s.dumpRed = s.rpm >= B.redline * 0.95; s.dumpRpm = s.rpm - wheelRpm; s.dumpHead = Math.max(0.05, 1 - wheelRpm / B.redline); } else s.inT += dt;
   let pop = 0;
   const canLift = inGear && s.gear < B.liftGear && s.v <= T.liftMax && !s.stalled;
   const harder = 1 - T.liftHard * Math.min(1, s.v / T.liftMax) ** 1.3;   // faster = harder
@@ -698,7 +708,7 @@ function step(dt, inp) {
   // spare revs over what the back wheel is turning: the more you let out the
   // clutch with, the harder it kicks. Too many and it goes over backwards.
   const dumpHit = dumped ? Math.min(1.7, Math.max(0, s.dumpRpm / B.redline) / (0.6 * s.dumpHead ** 0.75)) : 0;
-  if (dumped && s.up) s.om += T.popK * 0.9 * dumpHit * Math.min(1, pf * 1.1);   // clutch dumped mid-wheelie
+  if (dumped && s.up) s.om += s.dumpRed ? 4 : T.popK * 0.9 * dumpHit * Math.min(1, pf * 1.1);   // clutch dumped mid-wheelie: at redline it goes over
   if (dumped && !s.up) {
     pop = dumpHit * Math.min(1, pf * 1.1) * harder ** 1.4 * (1 + T.dumpFast * Math.min(1, s.v / T.liftMax));
   } else if (c > 0.9 && s.prevGas < 0.8 && inp.gas >= 0.8 && s.offT < 0.45 && s.v <= T.snapMax && s.gear === 0) {
@@ -735,6 +745,12 @@ function step(dt, inp) {
     const dropP = T.dropPull * nearDrop * Math.max(0, Math.min(1, (s.v - 3) / 10));
     // coasting too slow in the window, it sinks back down unless you give it gas
     const sink = coasting ? T.coastPull * Math.max(0, 1 - s.v / T.coastV) * Math.max(0, 1 - inp.gas / 0.25) : 0;
+    if (s.th > top) {
+      // past the coasting window: only the rear brake brings it back. Rolling
+      // off or running out of speed won't; leave it and it loops.
+      al = (gTerm + T.overPull + T.drive * Math.max(0, engineA) - T.brake * brakeP
+        - T.pitchDamp * s.om) / T.inertia;
+    } else
     al = (gTerm + T.drive * engineA - T.brake * brakeP
       - (T.pitchDamp + T.topDamp * near + (coasting ? T.coastDamp : 0)) * s.om - sink - dropP
       - T.slowPull * Math.max(0, 1 - s.v / T.slowV)) / T.inertia;    // run out of speed and it settles down
@@ -946,8 +962,8 @@ function updateHud(dt, inp) {
   const band = (a, b, col) => { g.strokeStyle = col; g.lineWidth = 14; g.beginPath(); g.arc(cx, cy, R, ang(a), ang(b)); g.stroke(); };
   // plain white dial: green is the balance zone, red is going over backwards
   band(0, lo, 'rgba(255,255,255,.3)');
-  band(bp - 12, bp, 'rgba(80,230,110,.95)');
-  band(lo - 6, lo, 'rgba(240,50,40,.95)');
+  band(bp - T.greenW * DEG, bp, 'rgba(80,230,110,.95)');
+  band(bp + T.coastWin * DEG, lo, 'rgba(240,50,40,.95)');   // past the orange: brake or it loops
   const tick = (d, len) => { const a = ang(d); g.beginPath();
     g.moveTo(cx + Math.cos(a) * (R - len), cy + Math.sin(a) * (R - len));
     g.lineTo(cx + Math.cos(a) * (R + len), cy + Math.sin(a) * (R + len)); g.stroke(); };
@@ -964,7 +980,7 @@ function updateHud(dt, inp) {
   g.fillText(fmtSpeed(s.v), cx, cy - 6);
   g.font = '11px Trebuchet MS, sans-serif';
   g.fillText((imperial ? 'MPH' : 'KM/H') + ' · GEAR ' + (s.gear < 0 ? 'N' : s.gear + 1), cx, cy + 10);
-  if (s.limiter > 0) {
+  if (s.limiter > 0 || (s.freeRed && state === 'riding')) {
     g.font = 'bold 12px Trebuchet MS, sans-serif'; g.fillStyle = '#ff5a3c'; g.fillText('REDLINE', cx, cy - 74);
   }
   // can it be popped right now?
