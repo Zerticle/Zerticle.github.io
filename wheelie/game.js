@@ -1,3 +1,4 @@
+// Wheelie © 2026 Zerticle. All rights reserved. See LICENSE.
 // WHEELIE: a first-person wheelie game.
 // The bike pivots about its rear axle; your head only partly follows the pitch,
 // so as the nose comes up you watch the bars and front wheel climb into view.
