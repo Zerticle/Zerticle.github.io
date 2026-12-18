@@ -33,7 +33,9 @@ const T = {
   rollCrash: 38 * Math.PI / 180,
   roadHalf: 5,
   wheelieMin: 6 * Math.PI / 180, // one wheel off the ground (for side-to-side balance)
-  dropLine: 18 * Math.PI / 180,  // once up, falling below this ends the wheelie
+  dropLine: 24 * Math.PI / 180,  // once up, falling below this ends the wheelie
+  dropPull: 1.4,                 // extra pull down near the drop line, growing with speed
+  dropNear: 15 * Math.PI / 180,  // how far above the drop line that pull reaches
   zoneDrop: 2.2,                 // how hard the front falls back before you get it past the drop line
   popK: 2.6,                     // nose-up kick from a perfect pop
   liftMax: 13.41,                // m/s (30 mph): no popping it up above this
@@ -41,7 +43,7 @@ const T = {
   engBrake: 2.2,                 // m/s² of engine braking with the throttle shut
   fkK: 90, fkC: 4,               // fork spring and damping
   fkFull: 1.0,                   // fork dive that counts as a perfect pop
-  liftHard: 0.25,                // how much harder a pop gets at 30 mph
+  liftHard: 0.12,                // how much harder a pop gets at 30 mph
   coastWin: 5 * Math.PI / 180,   // just past 12 o'clock: a flat spot where it coasts with no gas or brake
   coastDamp: 2.4,                // how quickly it settles in that window
   coastV: 5.4,                   // m/s (12 mph): slower than this in the window and it sinks back
@@ -324,7 +326,7 @@ function setBike(id) {
   headlight.target.position.copy(P.lampAt).add(new THREE.Vector3(0, -0.9, -8));
   Object.assign(T, T0, B.phys, {
     balance: B.phys.balance * Math.PI / 180,
-    dropLine: (B.phys.dropLine || 18) * Math.PI / 180,
+    dropLine: (B.phys.dropLine || 24) * Math.PI / 180,
     coastWin: (B.phys.coastWin || 5) * Math.PI / 180,
   });
   best = parseFloat(store.get('wheelie.best.' + B.id) || (B.id === 'moto' ? store.get('wheelie.best') : null) || '0');
@@ -726,10 +728,13 @@ function step(dt, inp) {
     const top = T.balance + T.coastWin;
     const gTerm = s.th < T.balance ? -grav * fall * Math.cos(s.th + (Math.PI / 2 - T.balance))
       : s.th <= top ? 0 : -grav * Math.cos(s.th - T.coastWin + (Math.PI / 2 - T.balance));
+    // nearing the drop line it gets harder to save, and harder the faster you're going
+    const nearDrop = Math.max(0, 1 - (s.th - T.dropLine) / T.dropNear);
+    const dropP = T.dropPull * nearDrop * Math.max(0, Math.min(1, (s.v - 3) / 10));
     // coasting too slow in the window, it sinks back down unless you give it gas
     const sink = coasting ? T.coastPull * Math.max(0, 1 - s.v / T.coastV) * Math.max(0, 1 - inp.gas / 0.25) : 0;
     al = (gTerm + T.drive * engineA - T.brake * brakeP
-      - (T.pitchDamp + T.topDamp * near + (coasting ? T.coastDamp : 0)) * s.om - sink
+      - (T.pitchDamp + T.topDamp * near + (coasting ? T.coastDamp : 0)) * s.om - sink - dropP
       - T.slowPull * Math.max(0, 1 - s.v / T.slowV)) / T.inertia;    // run out of speed and it settles down
   }
   if (!up && al < 0) { al = 0; if (s.om < 0) s.om = 0; }   // front wheel takes the load
