@@ -921,14 +921,17 @@ function updateHud(dt, inp) {
   const ang = (d) => d <= bp ? Math.PI + (d / bp) * Math.PI / 2
     : 1.5 * Math.PI + Math.min(1, (d - bp) / (lo - bp)) * Math.PI / 2;
   const band = (a, b, col) => { g.strokeStyle = col; g.lineWidth = 14; g.beginPath(); g.arc(cx, cy, R, ang(a), ang(b)); g.stroke(); };
-  band(0, dl, 'rgba(150,30,30,.8)');                 // below the drop line: wheelie's over
-  band(dl, bp - 25, 'rgba(255,255,255,.25)');
-  band(bp - 25, bp - 12, 'rgba(255,210,63,.8)');
+  // plain white dial: green is the balance zone, red is going over backwards
+  band(0, lo, 'rgba(255,255,255,.3)');
   band(bp - 12, bp, 'rgba(80,230,110,.95)');
-  band(bp, lo - 6, 'rgba(255,150,40,.9)');           // past 12: rear brake only
   band(lo - 6, lo, 'rgba(240,50,40,.95)');
-  g.strokeStyle = '#fff'; g.lineWidth = 2;           // 12 o'clock tick
-  g.beginPath(); g.moveTo(cx, cy - R - 9); g.lineTo(cx, cy - R + 9); g.stroke();
+  const tick = (d, len) => { const a = ang(d); g.beginPath();
+    g.moveTo(cx + Math.cos(a) * (R - len), cy + Math.sin(a) * (R - len));
+    g.lineTo(cx + Math.cos(a) * (R + len), cy + Math.sin(a) * (R + len)); g.stroke(); };
+  g.strokeStyle = '#fff'; g.lineWidth = 2;
+  tick(bp, 9);                                       // 12 o'clock
+  g.strokeStyle = '#ff9a2e'; g.lineWidth = 3;
+  tick(dl, 9);                                       // coasting height: below it the front comes down
   const deg = Math.min(lo, s.th * DEG);
   g.save(); g.translate(cx, cy); g.rotate(ang(deg));
   g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(R - 34, 0); g.lineTo(R + 6, 0); g.stroke();
@@ -949,7 +952,7 @@ function updateHud(dt, inp) {
       : ok ? (revving ? 'REV IT · DUMP IT' : 'POP READY')
       : s.gear >= B.liftGear ? 'GEAR TOO HIGH' : 'TOO FAST';
     g.font = 'bold 11px Trebuchet MS, sans-serif';
-    g.fillStyle = ok ? '#7dff9a' : 'rgba(255,255,255,.45)';
+    g.fillStyle = ok ? '#fff' : 'rgba(255,255,255,.45)';
     g.fillText(why, cx, cy - 74);
     if (revving) {                                  // rev meter with the launch sweet spot
       const bw = 70, bx = cx - bw / 2, by = cy - 70, f = Math.min(1, s.rpm / B.redline);
@@ -960,9 +963,9 @@ function updateHud(dt, inp) {
     }
   }
   // input bars
-  g.fillStyle = 'rgba(80,230,110,.9)'; g.fillRect(W - 14, H - 4 - inp.gas * 60, 8, inp.gas * 60);
-  g.fillStyle = 'rgba(240,60,50,.9)'; g.fillRect(6, H - 4 - inp.brake * 60, 8, inp.brake * 60);
-  g.fillStyle = 'rgba(120,180,255,.9)'; g.fillRect(18, H - 4 - s.lever * 60, 8, s.lever * 60);   // clutch lever
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(W - 14, H - 4 - inp.gas * 60, 8, inp.gas * 60);
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(6, H - 4 - inp.brake * 60, 8, inp.brake * 60);
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(18, H - 4 - s.lever * 60, 8, s.lever * 60);   // clutch lever
 }
 
 function updateAudio(inp) {

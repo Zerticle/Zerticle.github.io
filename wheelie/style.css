@@ -48,6 +48,7 @@ html, body {
 .controls b { color: #ffd23f; }
 .tip { max-width: 520px; font-size: 14px; opacity: .8; line-height: 1.5; }
 .green { color: #6dff8a; font-weight: bold; }
+.orange { color: #ff9a2e; font-weight: bold; }
 .hint { font-size: 12px; opacity: .6; margin-top: 8px; }
 .screen button {
   margin-top: 14px; font: inherit; font-size: 24px; font-weight: 900; letter-spacing: .1em;
