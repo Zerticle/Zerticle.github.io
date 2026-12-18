@@ -685,6 +685,17 @@ function updateWorld(dt) {
   qRoll.setFromAxisAngle(Z, roll);
   qPitch.setFromAxisAngle(X, pitch + (Math.random() - 0.5) * sh * 0.6);
   camera.quaternion.copy(qYaw).multiply(qRoll).multiply(qPitch);
+  // title screen: showroom orbit round the chosen bike, rider hidden
+  const show = state === 'title';
+  const riderG = bike.getObjectByName('rider');
+  if (riderG) riderG.visible = !show;
+  for (const a of arms) a.upper.visible = a.lower.visible = !show;
+  if (show) {
+    const a = t * 0.25 + 0.9;
+    tmpA.set(s.x, 0.75, z - 0.7);
+    camera.position.set(tmpA.x + Math.sin(a) * 3.1, 1.45, tmpA.z + Math.cos(a) * 3.1);
+    camera.lookAt(tmpA);
+  }
   // a touch of speed-zoom
   const fov0 = camera.aspect < 1 ? 95 : 82;   // wide, like a helmet cam
   camera.fov += (fov0 + Math.min(12, s.v * 0.25) - camera.fov) * Math.min(1, dt * 2);
