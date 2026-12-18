@@ -971,6 +971,14 @@ function updateHud(dt, inp) {
   g.strokeStyle = '#fff'; g.lineWidth = 2;
   tick(bp, 10);                                      // 12 o'clock
   tick(dl, 9);                                       // drop height: below it the front comes down
+  // tach: its own thinner arc inside the angle dial. Revs sweep left to right,
+  // red at the end is redline (separate from how high the front is).
+  const rR = R - 17, rf = Math.min(1, Math.max(0, s.rpm / B.redline));
+  const rarc = (f0, f1, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(cx, cy, rR, Math.PI * (1 + f0), Math.PI * (1 + f1)); g.stroke(); };
+  rarc(0, 0.92, 'rgba(255,255,255,.18)', 6);
+  rarc(0.92, 1, 'rgba(240,50,40,.95)', 6);
+  if (rf > 0.005) rarc(0, Math.min(rf, 0.92), 'rgba(255,255,255,.85)', 3);
+  if (rf > 0.92) rarc(0.92, rf, '#fff', 3);
   const deg = Math.min(lo, s.th * DEG);
   g.save(); g.translate(cx, cy); g.rotate(ang(deg));
   g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(R - 34, 0); g.lineTo(R + 6, 0); g.stroke();
@@ -993,13 +1001,6 @@ function updateHud(dt, inp) {
     g.font = 'bold 11px Trebuchet MS, sans-serif';
     g.fillStyle = ok ? '#fff' : 'rgba(255,255,255,.45)';
     g.fillText(why, cx, cy - 74);
-    if (revving) {                                  // rev meter with the launch sweet spot
-      const bw = 70, bx = cx - bw / 2, by = cy - 70, f = Math.min(1, s.rpm / B.redline);
-      g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(bx, by, bw, 6);
-      g.fillStyle = 'rgba(80,230,110,.6)'; g.fillRect(bx + bw * 0.35, by, bw * 0.3, 6);   // good launch
-      g.fillStyle = 'rgba(240,60,50,.6)'; g.fillRect(bx + bw * 0.75, by, bw * 0.25, 6);   // loops it
-      g.fillStyle = '#fff'; g.fillRect(bx, by + 1, bw * f, 4);
-    }
   }
   // input bars
   g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(W - 14, H - 4 - inp.gas * 60, 8, inp.gas * 60);
