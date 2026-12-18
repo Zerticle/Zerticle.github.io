@@ -21,6 +21,8 @@ const T = {
   pitchDamp: 0.5,
   topDamp: 0,                    // extra steadiness near the balance point
   fallHeavy: 0,                  // extra pull down once the front is already dropping
+  slowV: 3.5,                    // m/s (8 mph): below this a wheelie runs out of steam
+  slowPull: 2.2,
   inertia: 1,                    // heavier bikes answer slower, both up and down
   gasLag: 0.04,                  // s: how softly the engine answers the throttle on the back wheel
   maxAccel: 9.5,                 // m/s² at standstill, fades toward top speed
@@ -351,7 +353,7 @@ window.addEventListener('keydown', (e) => {
   audioWake();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('blur', () => { keys.clear(); touch.brake = touch.clutch = false; touch.gas = 0; });
 
 for (const b of document.querySelectorAll('#touch button')) {
   const k = b.dataset.k;
@@ -364,6 +366,7 @@ for (const b of document.querySelectorAll('#touch button')) {
   b.addEventListener('pointerdown', on);
   b.addEventListener('pointerup', off);
   b.addEventListener('pointercancel', off);
+  b.addEventListener('lostpointercapture', off);   // never leave a button stuck held
 }
 // phone throttle: slide up to open it, let go and it snaps shut
 {
@@ -587,8 +590,10 @@ function step(dt, inp) {
     }
   } else {
     shiftReq = 0;
-    const g = B.gears.findIndex(top => s.v < top * 0.97);
-    s.gear = g < 0 ? n - 1 : g;
+    if (!up) {                       // on the back wheel it holds its gear: no shifting mid-wheelie
+      const g = B.gears.findIndex(top => s.v < top * 0.97);
+      s.gear = g < 0 ? n - 1 : g;
+    }
     lever = inp.clutch || 0;                            // the clutch still works for popping it
   }
   s.lever = lever;
@@ -597,6 +602,12 @@ function step(dt, inp) {
   const wheelRpm = inGear ? s.v / B.gears[s.gear] * B.redline : 0;
   const gearPower = inGear ? T.maxAccel * Math.max(0, 1 - s.v / T.topSpeed) * (1.15 - s.gear * 0.06) : 0;
   s.cutT = Math.max(0, s.cutT - dt);
+  // rev limiter: in gear with the clutch out, hitting redline cuts the engine
+  // in bursts. On the back wheel that drops the nose.
+  if (inGear && lever < 0.1 && wheelRpm >= B.redline * 0.995) s.onLimit = true;
+  if (!inGear || lever >= 0.1 || wheelRpm < B.redline * 0.96) s.onLimit = false;   // cut holds till revs fall back
+  if (s.onLimit) { s.cutT = Math.max(s.cutT, dt * 2); s.limiter = 0.4; }
+  s.limiter = Math.max(0, (s.limiter || 0) - dt);
   s.gasA = s.up ? s.gasA + (inp.gas - s.gasA) * Math.min(1, dt / T.gasLag) : inp.gas;
   const gasE = s.stalled || s.cutT > 0 || s.rpm >= B.redline ? 0 : s.gasA;   // rev limiter / shift cut
 
@@ -607,7 +618,7 @@ function step(dt, inp) {
     const target = Math.min(B.redline * 0.995, Math.max(wheelRpm, floor) + inp.gas * 500);
     s.rpm += (target - s.rpm) * Math.min(1, dt * 8);
     driveA = held ? 0 : gasE * gearPower * torque(Math.max(wheelRpm, floor) / B.redline)
-      - (1 - inp.gas) * T.engBrake * Math.min(1, s.v / 3) * (1.2 - s.gear * 0.12);
+      - Math.max(0, 1 - gasE / 0.2) * T.engBrake * Math.min(1, s.v / 3) * (1.2 - s.gear * 0.12);   // engine braking: throttle nearly shut
   } else if (manual && s.stalled) {
     s.rpm = Math.max(0, s.rpm - 4000 * dt);
     if (lever > 0.8 || !inGear) { s.stalled = false; s.rpm = IDLE; }   // clutch in: it fires back up
@@ -615,11 +626,12 @@ function step(dt, inp) {
     // clutch out and locked: engine turns with the back wheel
     s.rpm = wheelRpm;
     driveA = gasE * gearPower * torque(wheelRpm / B.redline)
-      - (1 - inp.gas) * T.engBrake * Math.min(1, s.v / 3) * (1.2 - s.gear * 0.12);
+      - Math.max(0, 1 - gasE / 0.2) * T.engBrake * Math.min(1, s.v / 3) * (1.2 - s.gear * 0.12);   // engine braking: throttle nearly shut
     if (wheelRpm < 600) stall();
   } else {
     // clutch slipping (or in neutral): engine revs freely, the clutch drags it toward the wheel
-    const free = IDLE + gasE * (B.redline * 0.99 - IDLE);
+    // free revving answers the throttle straight away (no load on it)
+    const free = IDLE + (s.stalled || s.cutT > 0 ? 0 : inp.gas) * (B.redline * 0.99 - IDLE);
     const slip = s.rpm - wheelRpm;
     s.rpm += ((free - s.rpm) * (free > s.rpm ? 2.2 : 2) - c * 14 * slip) * dt;
     driveA = c * Math.max(-1, Math.min(1, slip / 700)) * gearPower * 1.25 * torque(s.rpm / B.redline);
@@ -631,7 +643,9 @@ function step(dt, inp) {
   const drag = 0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);
   s.accel = driveA - brakeA - drag;
   s.v = held ? 0 : Math.max(0, s.v + (driveA * T.speedGain - brakeA - drag) * dt);
-  const engineA = Math.max(0, driveA);
+  // engine braking (throttle shut, or the limiter cutting) pulls the nose down a bit
+  // bouncing off the limiter gives no lift at all: the nose comes down
+  const engineA = s.limiter > 0 ? Math.min(0, driveA) * 0.5 : driveA > 0 ? driveA : driveA * 0.5;
 
   // forks: rolling off (or braking) dives the front, snapping the throttle back
   // on unloads it. Popping right as the fork bottoms out gives the biggest lift.
@@ -643,24 +657,24 @@ function step(dt, inp) {
   // clutch with the engine revved.
   if (inp.gas >= 0.3 && s.offT === 0) s.fkSnap = s.fk;   // fork as the snap starts
   s.offT = inp.gas < 0.3 ? 0 : s.offT + dt;
-  if (lever > 0.7) { s.inT = 0; s.dumpRpm = s.rpm - wheelRpm; s.dumpHead = Math.max(0.05, 1 - wheelRpm / B.redline); } else s.inT += dt;
+  if (lever > 0.85) { s.inT = 0; s.dumpRpm = s.rpm - wheelRpm; s.dumpHead = Math.max(0.05, 1 - wheelRpm / B.redline); } else s.inT += dt;
   let pop = 0;
   const canLift = inGear && s.gear < B.liftGear && s.v <= T.liftMax && !s.stalled;
   const harder = 1 - T.liftHard * Math.min(1, s.v / T.liftMax) ** 1.3;   // faster = harder
   const pf = gearPower / (T.maxAccel * 1.15);
-  if (s.leverPrev >= 0.3 && lever < 0.3 && s.inT < 0.3 && inp.gas > 0.5) {
-    // spare revs over what the back wheel is turning: too few and it bogs,
-    // too many and the tyre just spins up
-    // (rolling, aim for most of the headroom left below redline)
-    const f = s.dumpRpm / B.redline, aim = Math.min(0.5, s.dumpHead * 0.6);
-    const w = Math.max(0.1, 0.38 * Math.min(1, s.dumpHead / 0.8));
-    pop = Math.max(0, 1 - ((f - aim) / w) ** 2) * Math.min(1, pf * 1.1) * harder ** 1.4;
+  const dumped = inGear && s.leverPrev >= 0.3 && lever < 0.3 && s.inT < 0.3 && inp.gas > 0.25;
+  // spare revs over what the back wheel is turning: the more you let out the
+  // clutch with, the harder it kicks. Too many and it goes over backwards.
+  const dumpHit = dumped ? Math.min(1.7, Math.max(0, s.dumpRpm / B.redline) / (0.6 * s.dumpHead ** 0.75)) : 0;
+  if (dumped && s.up) s.om += T.popK * 0.9 * dumpHit * Math.min(1, pf * 1.1);   // clutch dumped mid-wheelie
+  if (dumped && !s.up) {
+    pop = dumpHit * Math.min(1, pf * 1.1) * harder ** 1.4;
   } else if (c > 0.9 && s.prevGas < 0.8 && inp.gas >= 0.8 && s.offT < 0.45) {
     pop = Math.min(1, Math.max(0, s.fkSnap) / T.fkFull) * pf * harder * Math.min(1, torque(s.rpm / B.redline) / 0.9);
   }
   s.leverPrev = lever; s.prevGas = inp.gas;
   if (pop > 0) {
-    s.lastPop = canLift ? pop : 0;
+    s.lastPop = canLift ? Math.min(1, pop) : 0;
     if (canLift && !s.up && !s.dropping && s.th < T.dropLine) s.om += T.popK * pop;
   }
 
@@ -679,7 +693,8 @@ function step(dt, inp) {
     // a heavy bike that's already falling carries that momentum: harder to catch
     const fall = s.th < T.balance && s.om < 0 ? 1 + T.fallHeavy * Math.min(1, -s.om / 0.4) : 1;
     al = (-grav * fall * Math.cos(s.th + (Math.PI / 2 - T.balance))
-      + T.drive * engineA - T.brake * brakeP - (T.pitchDamp + T.topDamp * near) * s.om) / T.inertia;
+      + T.drive * engineA - T.brake * brakeP - (T.pitchDamp + T.topDamp * near) * s.om
+      - T.slowPull * Math.max(0, 1 - s.v / T.slowV)) / T.inertia;    // run out of speed and it settles down
   }
   if (!up && al < 0) { al = 0; if (s.om < 0) s.om = 0; }   // front wheel takes the load
   s.om += al * dt;
@@ -901,8 +916,11 @@ function updateHud(dt, inp) {
   g.fillText(fmtSpeed(s.v), cx, cy - 6);
   g.font = '11px Trebuchet MS, sans-serif';
   g.fillText((imperial ? 'MPH' : 'KM/H') + ' · GEAR ' + (s.gear < 0 ? 'N' : s.gear + 1), cx, cy + 10);
+  if (s.limiter > 0) {
+    g.font = 'bold 12px Trebuchet MS, sans-serif'; g.fillStyle = '#ff5a3c'; g.fillText('REDLINE', cx, cy - 74);
+  }
   // can it be popped right now?
-  if (!s.up) {
+  if (!s.up && !(s.limiter > 0)) {
     const ok = s.gear >= 0 && s.gear < B.liftGear && s.v <= T.liftMax && !s.stalled;
     const revving = s.lever > 0.5 && s.v < 0.6;
     const why = s.stalled ? 'STALLED · PULL CLUTCH' : s.gear < 0 ? 'NEUTRAL · ' + (isTouch ? '▲' : 'E') + ' FOR 1ST'
@@ -914,7 +932,8 @@ function updateHud(dt, inp) {
     if (revving) {                                  // rev meter with the launch sweet spot
       const bw = 70, bx = cx - bw / 2, by = cy - 70, f = Math.min(1, s.rpm / B.redline);
       g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(bx, by, bw, 6);
-      g.fillStyle = 'rgba(80,230,110,.6)'; g.fillRect(bx + bw * 0.3, by, bw * 0.4, 6);
+      g.fillStyle = 'rgba(80,230,110,.6)'; g.fillRect(bx + bw * 0.35, by, bw * 0.3, 6);   // good launch
+      g.fillStyle = 'rgba(240,60,50,.6)'; g.fillRect(bx + bw * 0.75, by, bw * 0.25, 6);   // loops it
       g.fillStyle = '#fff'; g.fillRect(bx, by + 1, bw * f, 4);
     }
   }
