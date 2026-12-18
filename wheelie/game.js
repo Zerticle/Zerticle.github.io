@@ -351,7 +351,7 @@ window.addEventListener('blur', () => keys.clear());
 for (const b of document.querySelectorAll('#touch button')) {
   const k = b.dataset.k;
   const on = (e) => {
-    e.preventDefault(); touch[k] = true; b.classList.add('on'); audioWake();
+    e.preventDefault(); b.setPointerCapture(e.pointerId); touch[k] = true; b.classList.add('on'); audioWake();
     if (k === 'up') shiftReq = 1;
     if (k === 'down') shiftReq = -1;
   };
@@ -359,7 +359,6 @@ for (const b of document.querySelectorAll('#touch button')) {
   b.addEventListener('pointerdown', on);
   b.addEventListener('pointerup', off);
   b.addEventListener('pointercancel', off);
-  b.addEventListener('pointerleave', off);
 }
 // phone throttle: slide up to open it, let go and it snaps shut
 {
@@ -585,7 +584,7 @@ function step(dt, inp) {
     shiftReq = 0;
     const g = B.gears.findIndex(top => s.v < top * 0.97);
     s.gear = g < 0 ? n - 1 : g;
-    lever = Math.max(held ? 1 : 0, inp.clutch || 0);   // the clutch still works for popping it
+    lever = inp.clutch || 0;                            // the clutch still works for popping it
   }
   s.lever = lever;
   const inGear = s.gear >= 0;

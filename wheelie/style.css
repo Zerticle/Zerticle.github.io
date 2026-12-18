@@ -62,7 +62,8 @@ html, body {
 #touch { position: fixed; left: 0; right: 0; bottom: 170px; pointer-events: none; }
 #touch > div { position: absolute; bottom: 0; display: flex; gap: 12px; padding: 0 16px; }
 .tleft { left: 0; } .tright { right: 0; }
-#touch > div.tshift { left: 0; bottom: 0; }
+#touch > div.tleft { flex-direction: column; align-items: flex-start; }
+.tleft .row { display: flex; gap: 12px; }
 #gasSlider { pointer-events: auto; position: relative; width: 92px; height: 210px; border-radius: 46px; overflow: hidden;
   border: 3px solid rgba(255,255,255,.6); background: rgba(0,0,0,.3); touch-action: none; }
 #gasSlider .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(60,200,90,.65); }

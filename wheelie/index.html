@@ -39,11 +39,11 @@
   <div class="controls">
     <div><b>W / ↑ / RT</b> throttle · roll off, then snap it back on to pop the front up</div>
     <div><b>S / ↓ / LT</b> rear brake · brings the nose down</div>
-    <div class="manualOnly"><b>Space / Shift / LB</b> clutch · <b>E / Y</b> shift up · <b>Q / X</b> shift down</div>
+    <div><b>Space / Shift / LB</b> clutch<span class="manualOnly"> · <b>E / Y</b> shift up · <b>Q / X</b> shift down</span></div>
     <div><b>M</b> sound on/off · <b>U</b> mph / km/h</div>
   </div>
   <p class="tip">Pop it under 30 mph (48 km/h): the faster you go the tighter the timing. Supermoto lifts in 1st–2nd, Sport 600 in 1st–3rd, Cruiser in 1st only.
-  <span class="manualOnly">Or pull the clutch, rev it and dump it.</span><span class="autoOnly">At a stop, hold the brake and rev, then let go to launch.</span><br>
+  Or pull the clutch, rev it and dump it.<br>
   Keep the needle in the <span class="green">green</span>. Drop under the red line and it's over; past 12 o'clock only the rear brake saves you.</p>
   <button id="gbBtn" class="gb">Gearbox</button>
   <button id="startBtn">RIDE</button>
@@ -59,11 +59,11 @@
 </div>
 
 <div id="touch" class="hidden">
-  <div class="tshift" id="tshift">
-    <button data-k="clutch" class="clutch">CLUTCH</button><button data-k="down" class="shiftBtn">▼</button><button data-k="up" class="shiftBtn">▲</button>
+  <div class="tleft" id="tshift">
+    <div class="row"><button data-k="clutch" class="clutch">CLUTCH</button><button data-k="down" class="shiftBtn">▼</button><button data-k="up" class="shiftBtn">▲</button></div>
+    <div class="row"><button data-k="brake" class="brake">BRAKE</button></div>
   </div>
   <div class="tright">
-    <button data-k="brake" class="brake">BRAKE</button>
     <div id="gasSlider"><div class="fill"></div><span>GAS</span></div>
   </div>
 </div>
