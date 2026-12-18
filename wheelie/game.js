@@ -39,6 +39,8 @@ const T = {
   zoneDrop: 2.2,                 // how hard the front falls back before you get it past the drop line
   popK: 2.6,                     // nose-up kick from a perfect pop
   liftMax: 13.41,                // m/s (30 mph): no popping it up above this
+  dumpFast: 0,                   // extra clutch-up kick at speed (short-geared bikes need it)
+  snapMax: 11.6,                 // m/s (26 mph): above this only a clutch-up brings it up
   speedGain: 0.5,                // share of engine push that goes into speed (pitch still gets all of it)
   engBrake: 2.2,                 // m/s² of engine braking with the throttle shut
   fkK: 90, fkC: 4,               // fork spring and damping
@@ -698,8 +700,8 @@ function step(dt, inp) {
   const dumpHit = dumped ? Math.min(1.7, Math.max(0, s.dumpRpm / B.redline) / (0.6 * s.dumpHead ** 0.75)) : 0;
   if (dumped && s.up) s.om += T.popK * 0.9 * dumpHit * Math.min(1, pf * 1.1);   // clutch dumped mid-wheelie
   if (dumped && !s.up) {
-    pop = dumpHit * Math.min(1, pf * 1.1) * harder ** 1.4;
-  } else if (c > 0.9 && s.prevGas < 0.8 && inp.gas >= 0.8 && s.offT < 0.45) {
+    pop = dumpHit * Math.min(1, pf * 1.1) * harder ** 1.4 * (1 + T.dumpFast * Math.min(1, s.v / T.liftMax));
+  } else if (c > 0.9 && s.prevGas < 0.8 && inp.gas >= 0.8 && s.offT < 0.45 && s.v <= T.snapMax) {
     pop = Math.min(1, Math.max(0, s.fkSnap) / T.fkFull) * pf * harder * Math.min(1, torque(s.rpm / B.redline) / 0.9);
   }
   if (!inGear && s.leverPrev >= 0.3 && lever < 0.3 && s.inT < 0.3) flash('IN NEUTRAL · ' + (isTouch ? '▲' : 'E') + ' FOR 1ST', 1);
@@ -952,6 +954,7 @@ function updateHud(dt, inp) {
   band(bp, bp + T.coastWin * DEG, 'rgba(255,154,46,.95)');   // coasting window: floats with no gas or brake
   g.strokeStyle = '#fff'; g.lineWidth = 2;
   tick(bp, 10);                                      // 12 o'clock
+  tick(dl, 9);                                       // drop height: below it the front comes down
   const deg = Math.min(lo, s.th * DEG);
   g.save(); g.translate(cx, cy); g.rotate(ang(deg));
   g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(R - 34, 0); g.lineTo(R + 6, 0); g.stroke();
@@ -969,7 +972,7 @@ function updateHud(dt, inp) {
     const ok = s.gear >= 0 && s.gear < B.liftGear && s.v <= T.liftMax && !s.stalled;
     const revving = s.lever > 0.5 && s.v < 0.6;
     const why = s.stalled ? 'STALLED · PULL CLUTCH' : s.gear < 0 ? 'NEUTRAL · ' + (isTouch ? '▲' : 'E') + ' FOR 1ST'
-      : ok ? (revving ? 'REV IT · DUMP IT' : 'POP READY')
+      : ok ? (revving ? 'REV IT · DUMP IT' : s.v > T.snapMax ? 'CLUTCH UP ONLY' : 'POP READY')
       : s.gear >= B.liftGear ? 'GEAR TOO HIGH' : 'TOO FAST';
     g.font = 'bold 11px Trebuchet MS, sans-serif';
     g.fillStyle = ok ? '#fff' : 'rgba(255,255,255,.45)';
