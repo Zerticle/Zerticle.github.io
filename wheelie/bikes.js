@@ -437,6 +437,6 @@ export const BIKES = {
     wheelbase: 1.63, wheelR: 0.33, build: buildCruiser,
     hip: V(0, 0.8, -0.3), torso: V(0, 0.64, -0.06), look: -0.2,
     gears: [14, 22, 30, 40, 54], liftGear: 1, redline: 5800, pulses: 1, tone: 0.65,
-    phys: { balance: 68, gravity: 2.5, maxAccel: 8.2, topSpeed: 54, rollTip: 1.9, drive: 0.46, brakeDecel: 7, popK: 2.3 },
+    phys: { balance: 68, gravity: 2.5, maxAccel: 8.2, topSpeed: 54, rollTip: 1.9, drive: 0.46, brakeDecel: 7, popK: 2.4 },
   },
 };

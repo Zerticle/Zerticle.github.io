@@ -62,7 +62,17 @@ html, body {
 #touch { position: fixed; left: 0; right: 0; bottom: 170px; pointer-events: none; }
 #touch > div { position: absolute; bottom: 0; display: flex; gap: 12px; padding: 0 16px; }
 .tleft { left: 0; } .tright { right: 0; }
-#touch > div.tshift { left: 0; bottom: 100px; }
+#touch > div.tshift { left: 0; bottom: 0; }
+#gasSlider { pointer-events: auto; position: relative; width: 92px; height: 210px; border-radius: 46px; overflow: hidden;
+  border: 3px solid rgba(255,255,255,.6); background: rgba(0,0,0,.3); touch-action: none; }
+#gasSlider .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(60,200,90,.65); }
+#gasSlider span { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center;
+  color: #fff; font-weight: 800; font-size: 20px; letter-spacing: .05em; pointer-events: none; }
+.tright { align-items: flex-end; }
+#bikeBtn { display: none; position: fixed; top: 16px; left: 16px; width: 60px; height: 60px; border-radius: 16px; z-index: 30;
+  border: 2px solid rgba(255,255,255,.5); background: rgba(10,12,20,.55); padding: 0; touch-action: manipulation; }
+body.touch #bikeBtn { display: flex; align-items: center; justify-content: center; }
+body.touch #cur { left: 88px; }
 #touch button.clutch { background: rgba(80,140,255,.4); font-size: 13px; }
 .screen button.gb { background: rgba(255,255,255,.15); color: #fff; box-shadow: none; font-size: 15px;
   padding: 8px 16px; margin-bottom: 12px; display: block; margin-left: auto; margin-right: auto; }
@@ -79,7 +89,7 @@ html, body {
   #touch { bottom: 160px; }
   #touch button { width: 70px; height: 70px; }
   #touch button.gas { width: 84px; height: 84px; }
-  #touch > div.tshift { bottom: 84px; }
+  #gasSlider { width: 80px; height: 190px; }
 }
 
 .picker { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-bottom: 16px; }

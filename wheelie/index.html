@@ -39,7 +39,6 @@
   <div class="controls">
     <div><b>W / ↑ / RT</b> throttle · roll off, then snap it back on to pop the front up</div>
     <div><b>S / ↓ / LT</b> rear brake · brings the nose down</div>
-    <div><b>A D / ← → / stick</b> shift your weight left and right</div>
     <div class="manualOnly"><b>Space / Shift / LB</b> clutch · <b>E / Y</b> shift up · <b>Q / X</b> shift down</div>
     <div><b>M</b> sound on/off · <b>U</b> mph / km/h</div>
   </div>
@@ -61,15 +60,15 @@
 
 <div id="touch" class="hidden">
   <div class="tshift" id="tshift">
-    <button data-k="clutch" class="clutch">CLUTCH</button><button data-k="down">▼</button><button data-k="up">▲</button>
-  </div>
-  <div class="tleft">
-    <button data-k="left">◀</button><button data-k="right">▶</button>
+    <button data-k="clutch" class="clutch">CLUTCH</button><button data-k="down" class="shiftBtn">▼</button><button data-k="up" class="shiftBtn">▲</button>
   </div>
   <div class="tright">
-    <button data-k="brake" class="brake">BRAKE</button><button data-k="gas" class="gas">GAS</button>
+    <button data-k="brake" class="brake">BRAKE</button>
+    <div id="gasSlider"><div class="fill"></div><span>GAS</span></div>
   </div>
 </div>
+<button id="bikeBtn" aria-label="Switch bike"><svg viewBox="0 0 64 40" width="38" height="24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="12" cy="28" r="9"/><circle cx="52" cy="28" r="9"/><path d="M12 28 L26 14 H38 L46 28 M30 14 L34 8 M40 8 H46 L52 28 M22 20 H42"/></svg></button>
 
 <script type="module" src="game.js"></script>
 </body>

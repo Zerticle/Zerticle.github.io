@@ -31,6 +31,7 @@ const T = {
   zoneDrop: 2.2,                 // how hard the front falls back before you get it past the drop line
   popK: 2.6,                     // nose-up kick from a perfect pop
   liftMax: 13.41,                // m/s (30 mph): no popping it up above this
+  speedGain: 0.5,                // share of engine push that goes into speed (pitch still gets all of it)
   engBrake: 2.2,                 // m/s² of engine braking with the throttle shut
   fkK: 90, fkC: 4,               // fork spring and damping
   fkFull: 1.0,                   // fork dive that counts as a perfect pop
@@ -320,12 +321,12 @@ function setBike(id) {
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
-const touch = { gas: false, brake: false, left: false, right: false, clutch: false };
+const touch = { gas: 0, brake: false, clutch: false };
 function setGearbox(m) {
   manual = m;
   store.set('wheelie.gearbox', m ? 'manual' : 'auto');
   document.getElementById('gbBtn').textContent = 'Gearbox: ' + (m ? 'manual + clutch' : 'automatic');
-  document.getElementById('tshift').classList.toggle('hidden', !m);
+  document.querySelectorAll('#tshift .shiftBtn').forEach(e => e.classList.toggle('hidden', !m));
   document.querySelectorAll('.manualOnly').forEach(e => e.classList.toggle('hidden', !m));
   document.querySelectorAll('.autoOnly').forEach(e => e.classList.toggle('hidden', m));
 }
@@ -360,6 +361,23 @@ for (const b of document.querySelectorAll('#touch button')) {
   b.addEventListener('pointercancel', off);
   b.addEventListener('pointerleave', off);
 }
+// phone throttle: slide up to open it, let go and it snaps shut
+{
+  const sl = document.getElementById('gasSlider'), fill = sl.querySelector('.fill');
+  const set = (v) => { touch.gas = v; fill.style.height = (v * 100) + '%'; };
+  const at = (e) => { const r = sl.getBoundingClientRect(); set(Math.max(0, Math.min(1, (r.bottom - e.clientY) / (r.height * 0.9)))); };
+  sl.addEventListener('pointerdown', (e) => { e.preventDefault(); sl.setPointerCapture(e.pointerId); at(e); audioWake(); });
+  sl.addEventListener('pointermove', (e) => { if (sl.hasPointerCapture(e.pointerId)) at(e); });
+  for (const ev of ['pointerup', 'pointercancel']) sl.addEventListener(ev, () => set(0));
+}
+// phone bike switcher: cycles the three bikes and starts a fresh run
+document.getElementById('bikeBtn').onclick = () => {
+  const ids = Object.keys(BIKES), next = ids[(ids.indexOf(B.id) + 1) % ids.length];
+  setBike(next);
+  if (state !== 'title') startRun();
+  flash(B.name.toUpperCase(), 1);
+};
+document.body.classList.toggle('touch', isTouch);
 document.querySelectorAll('.bikePick').forEach(b => b.onclick = () => setBike(b.dataset.bike));
 document.getElementById('gbBtn').onclick = () => setGearbox(!manual);
 document.getElementById('startBtn').onclick = () => { audioWake(); startRun(); };
@@ -369,10 +387,8 @@ let padWasA = false, padWasX = false, padWasY = false;
 const smooth = { gas: 0, brake: 0, lean: 0, clutch: 0 };
 function readInput(dt) {
   let gas = 0, brake = 0, lean = 0;
-  if (keys.has('KeyW') || keys.has('ArrowUp') || touch.gas) gas = 1;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) gas = 1;
   if (keys.has('KeyS') || keys.has('ArrowDown') || touch.brake) brake = 1;
-  if (keys.has('KeyA') || keys.has('ArrowLeft') || touch.left) lean -= 1;
-  if (keys.has('KeyD') || keys.has('ArrowRight') || touch.right) lean += 1;
   const clutch = keys.has('Space') || keys.has('ShiftLeft') || touch.clutch ? 1 : 0;
   // lever comes in fast and lets out over a quarter second or so
   smooth.clutch += (clutch - smooth.clutch) * Math.min(1, dt * (clutch ? 16 : 6));
@@ -380,13 +396,13 @@ function readInput(dt) {
   smooth.gas += (gas - smooth.gas) * Math.min(1, dt * 7);
   smooth.brake += (brake - smooth.brake) * Math.min(1, dt * 10);
   smooth.lean += (lean - smooth.lean) * Math.min(1, dt * 8);
-  const out = { ...smooth };
+  const out = { ...smooth, lean: 0 };
+  out.gas = Math.max(out.gas, touch.gas);               // phone throttle slider is analog already
   for (const p of navigator.getGamepads ? navigator.getGamepads() : []) {
     if (!p) continue;
     const rt = p.buttons[7]?.value ?? 0, lt = p.buttons[6]?.value ?? 0, ax = p.axes[0] ?? 0;
     if (rt > 0.02) out.gas = Math.max(out.gas, rt);
     if (lt > 0.02) out.brake = Math.max(out.brake, lt);
-    if (Math.abs(ax) > 0.12) out.lean = ax;
     if (p.buttons[4]?.pressed) out.clutch = 1;                       // LB clutch
     const bx = !!p.buttons[2]?.pressed, by = !!p.buttons[3]?.pressed;  // X down, Y up
     if (state === 'riding') { if (by && !padWasY) shiftReq = 1; if (bx && !padWasX) shiftReq = -1; }
@@ -569,7 +585,7 @@ function step(dt, inp) {
     shiftReq = 0;
     const g = B.gears.findIndex(top => s.v < top * 0.97);
     s.gear = g < 0 ? n - 1 : g;
-    lever = held ? 1 : 0;
+    lever = Math.max(held ? 1 : 0, inp.clutch || 0);   // the clutch still works for popping it
   }
   s.lever = lever;
   const inGear = s.gear >= 0;
@@ -580,17 +596,17 @@ function step(dt, inp) {
   const gasE = s.stalled || s.cutT > 0 || s.rpm >= B.redline ? 0 : inp.gas;   // rev limiter / shift cut
 
   let driveA = 0;
-  if (!manual) {
+  if (!manual && lever < 0.05) {
     // auto: clutch always does the right thing, never stalls
     const floor = s.gear === 0 ? IDLE + inp.gas * 0.22 * B.redline : IDLE;
-    const target = held ? IDLE + inp.gas * (B.redline * 0.97 - IDLE) : Math.max(wheelRpm, floor) + inp.gas * 500;
-    s.rpm += (target - s.rpm) * Math.min(1, dt * (held ? 1.7 : 8));
+    const target = Math.min(B.redline * 0.995, Math.max(wheelRpm, floor) + inp.gas * 500);
+    s.rpm += (target - s.rpm) * Math.min(1, dt * 8);
     driveA = held ? 0 : gasE * gearPower * torque(Math.max(wheelRpm, floor) / B.redline)
       - (1 - inp.gas) * T.engBrake * Math.min(1, s.v / 3) * (1.2 - s.gear * 0.12);
-  } else if (s.stalled) {
+  } else if (manual && s.stalled) {
     s.rpm = Math.max(0, s.rpm - 4000 * dt);
     if (lever > 0.8 || !inGear) { s.stalled = false; s.rpm = IDLE; }   // clutch in: it fires back up
-  } else if (c > 0.97 && Math.abs(s.rpm - wheelRpm) < 400) {
+  } else if (manual && c > 0.97 && Math.abs(s.rpm - wheelRpm) < 400) {
     // clutch out and locked: engine turns with the back wheel
     s.rpm = wheelRpm;
     driveA = gasE * gearPower * torque(wheelRpm / B.redline)
@@ -600,16 +616,16 @@ function step(dt, inp) {
     // clutch slipping (or in neutral): engine revs freely, the clutch drags it toward the wheel
     const free = IDLE + gasE * (B.redline * 0.99 - IDLE);
     const slip = s.rpm - wheelRpm;
-    s.rpm += ((free - s.rpm) * (free > s.rpm ? 3 : 2) - c * 14 * slip) * dt;
+    s.rpm += ((free - s.rpm) * (free > s.rpm ? 2.2 : 2) - c * 14 * slip) * dt;
     driveA = c * Math.max(-1, Math.min(1, slip / 700)) * gearPower * 1.25 * torque(s.rpm / B.redline);
-    if (s.rpm < 550 && c > 0.3) stall();
+    if (s.rpm < 550 && c > 0.3) { if (manual) stall(); else s.rpm = 550; }
   }
   if (held) driveA = Math.max(0, driveA);
   const brakeA = inp.brake * T.brakeDecel * (s.v > 0.3 ? 1 : 0);
   const brakeP = inp.brake * T.brakeDecel * (s.v > 0.3 || up ? 1 : 0);   // nose-down moment, even rolling slowly
   const drag = 0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);
   s.accel = driveA - brakeA - drag;
-  s.v = held ? 0 : Math.max(0, s.v + s.accel * dt);
+  s.v = held ? 0 : Math.max(0, s.v + (driveA * T.speedGain - brakeA - drag) * dt);
   const engineA = Math.max(0, driveA);
 
   // forks: rolling off (or braking) dives the front, snapping the throttle back
@@ -667,29 +683,8 @@ function step(dt, inp) {
   // past 12 o'clock (the balance point) only the rear brake brings it back
   if (s.th > T.loopOut) return crash('loop');
 
-  // roll: stable on two wheels; on one wheel it tips unless you counter it.
-  // A spinning rear wheel helps: more speed, less tip.
-  const wheelie = s.th > T.wheelieMin;
-  s.distub += (Math.random() - 0.5) * dt * 5;
-  s.distub *= Math.pow(0.4, dt);
-  let ral;
-  if (wheelie) {
-    const tip = T.rollTip / (1 + s.v / 18);
-    ral = tip * Math.sin(s.ph) + T.rollWeight * inp.lean + s.distub * 1.2 - 1.2 * s.pom;
-  } else {
-    const lean = inp.lean * 0.3 * Math.min(1, s.v / 15);     // lean into the turn
-    ral = 18 * (lean - s.ph) - 7 * s.pom;
-  }
-  s.pom += ral * dt;
-  s.ph += s.pom * dt;
-  if (Math.abs(s.ph) > T.rollCrash) return crash('side');
-
-  // steering / lateral movement
-  const hTarget = wheelie ? s.ph * 0.35 : inp.lean * 0.07;
-  s.heading += (hTarget - s.heading) * Math.min(1, dt * 2.5);
-  s.x += Math.sin(s.heading) * s.v * dt;
-  if (Math.abs(s.x) > T.roadHalf + 0.8) { s.distub += (Math.random() - 0.5) * dt * 30; shake = Math.max(shake, 0.15); }
-  if (Math.abs(s.x) > 28) return crash('road');
+  // steering is off for now: the bike runs dead straight down the middle
+  s.ph = s.pom = s.heading = s.x = 0;
 
   const dd = s.v * dt;
   s.dist += dd;
@@ -877,12 +872,6 @@ function updateHud(dt, inp) {
   const deg = Math.min(lo, s.th * DEG);
   g.save(); g.translate(cx, cy); g.rotate(ang(deg));
   g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(R - 34, 0); g.lineTo(R + 6, 0); g.stroke();
-  g.restore();
-  // roll level: a little bar that tilts with you
-  g.save(); g.translate(cx, cy - 46); g.rotate(s.ph);
-  const danger = Math.abs(s.ph) / T.rollCrash;
-  g.strokeStyle = danger > 0.6 ? '#ff5a3c' : danger > 0.35 ? '#ffd23f' : '#9ef0ff';
-  g.lineWidth = 4; g.beginPath(); g.moveTo(-34, 0); g.lineTo(34, 0); g.moveTo(0, 0); g.lineTo(0, -10); g.stroke();
   g.restore();
   g.fillStyle = '#fff'; g.textAlign = 'center';
   g.font = 'bold 30px Trebuchet MS, sans-serif';
