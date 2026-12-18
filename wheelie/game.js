@@ -42,6 +42,10 @@ const T = {
   fkK: 90, fkC: 4,               // fork spring and damping
   fkFull: 1.0,                   // fork dive that counts as a perfect pop
   liftHard: 0.25,                // how much harder a pop gets at 30 mph
+  coastWin: 5 * Math.PI / 180,   // just past 12 o'clock: a flat spot where it coasts with no gas or brake
+  coastDamp: 2.4,                // how quickly it settles in that window
+  coastV: 5.4,                   // m/s (12 mph): slower than this in the window and it sinks back
+  coastPull: 0.7,                // how gently it sinks
 };
 const T0 = { ...T };
 // The rider's hips ride with the bike; the torso stays more upright, so the
@@ -321,6 +325,7 @@ function setBike(id) {
   Object.assign(T, T0, B.phys, {
     balance: B.phys.balance * Math.PI / 180,
     dropLine: (B.phys.dropLine || 18) * Math.PI / 180,
+    coastWin: (B.phys.coastWin || 5) * Math.PI / 180,
   });
   best = parseFloat(store.get('wheelie.best.' + B.id) || (B.id === 'moto' ? store.get('wheelie.best') : null) || '0');
   document.querySelectorAll('.bikePick').forEach(b => b.classList.toggle('on', b.dataset.bike === B.id));
@@ -656,6 +661,10 @@ function step(dt, inp) {
     if (s.rpm < 550 && c > 0.3) { if (manual) stall(); else s.rpm = 550; }
   }
   if (held) driveA = Math.max(0, driveA);
+  // in the coasting window just past 12 o'clock the bike floats: rolling off
+  // doesn't tip the nose and engine braking only bleeds speed off gently
+  const coasting = s.up && s.th >= T.balance && s.th <= T.balance + T.coastWin;
+  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= 0.35;
   const brakeA = inp.brake * T.brakeDecel * (s.v > 0.3 ? 1 : 0);
   const brakeP = inp.brake * T.brakeDecel * (s.v > 0.3 || up ? 1 : 0);   // nose-down moment, even rolling slowly
   const drag = 0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);
@@ -663,7 +672,7 @@ function step(dt, inp) {
   s.v = held ? 0 : Math.max(0, s.v + (driveA * T.speedGain - brakeA - drag) * dt);
   // engine braking (throttle shut, or the limiter cutting) pulls the nose down a bit
   // bouncing off the limiter gives no lift at all: the nose comes down
-  const engineA = s.limiter > 0 ? Math.min(0, driveA) * 0.5 : driveA > 0 ? driveA : driveA * 0.5;
+  const engineA = s.limiter > 0 ? Math.min(0, driveA) * 0.5 : driveA > 0 ? driveA : coasting ? 0 : driveA * 0.5;
 
   // forks: rolling off (or braking) dives the front, snapping the throttle back
   // on unloads it. Popping right as the fork bottoms out gives the biggest lift.
@@ -712,8 +721,15 @@ function step(dt, inp) {
     const grav = s.th < T.balance ? T.gravity : (T.gravityTop || T.gravity);
     // a heavy bike that's already falling carries that momentum: harder to catch
     const fall = s.th < T.balance && s.om < 0 ? 1 + T.fallHeavy * Math.min(1, -s.om / 0.4) : 1;
-    al = (-grav * fall * Math.cos(s.th + (Math.PI / 2 - T.balance))
-      + T.drive * engineA - T.brake * brakeP - (T.pitchDamp + T.topDamp * near) * s.om
+    // just past 12 o'clock there's a flat spot (the coasting window): no pull either
+    // way, so it floats there with no gas or brake. Past the window it goes over.
+    const top = T.balance + T.coastWin;
+    const gTerm = s.th < T.balance ? -grav * fall * Math.cos(s.th + (Math.PI / 2 - T.balance))
+      : s.th <= top ? 0 : -grav * Math.cos(s.th - T.coastWin + (Math.PI / 2 - T.balance));
+    // coasting too slow in the window, it sinks back down unless you give it gas
+    const sink = coasting ? T.coastPull * Math.max(0, 1 - s.v / T.coastV) * Math.max(0, 1 - inp.gas / 0.25) : 0;
+    al = (gTerm + T.drive * engineA - T.brake * brakeP
+      - (T.pitchDamp + T.topDamp * near + (coasting ? T.coastDamp : 0)) * s.om - sink
       - T.slowPull * Math.max(0, 1 - s.v / T.slowV)) / T.inertia;    // run out of speed and it settles down
   }
   if (!up && al < 0) { al = 0; if (s.om < 0) s.om = 0; }   // front wheel takes the load
@@ -928,10 +944,9 @@ function updateHud(dt, inp) {
   const tick = (d, len) => { const a = ang(d); g.beginPath();
     g.moveTo(cx + Math.cos(a) * (R - len), cy + Math.sin(a) * (R - len));
     g.lineTo(cx + Math.cos(a) * (R + len), cy + Math.sin(a) * (R + len)); g.stroke(); };
-  // clutch-in coasting height: with no drive the bike only stays up right at
-  // its balance point (12 o'clock), so that's where the orange mark sits
-  g.strokeStyle = '#ff9a2e'; g.lineWidth = 3;
-  tick(bp, 10);
+  band(bp, bp + T.coastWin * DEG, 'rgba(255,154,46,.95)');   // coasting window: floats with no gas or brake
+  g.strokeStyle = '#fff'; g.lineWidth = 2;
+  tick(bp, 10);                                      // 12 o'clock
   const deg = Math.min(lo, s.th * DEG);
   g.save(); g.translate(cx, cy); g.rotate(ang(deg));
   g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(R - 34, 0); g.lineTo(R + 6, 0); g.stroke();

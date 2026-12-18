@@ -438,6 +438,6 @@ export const BIKES = {
     hip: V(0, 0.8, -0.3), torso: V(0, 0.64, -0.06), look: -0.2,
     gears: [14, 22, 30, 40, 54], liftGear: 1, redline: 5800, pulses: 1, tone: 0.65,
     phys: { balance: 68, gravity: 4.2, gravityTop: 2.2, maxAccel: 8.2, topSpeed: 54, rollTip: 1.9, drive: 0.5, brakeDecel: 7, popK: 3.1,
-      dropLine: 28, inertia: 1.4, fallHeavy: 0.6, topDamp: 0.9, gasLag: 0.1 },
+      dropLine: 28, coastWin: 7, inertia: 1.4, fallHeavy: 0.6, topDamp: 0.9, gasLag: 0.1 },
   },
 };
