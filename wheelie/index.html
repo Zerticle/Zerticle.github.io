@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Wheelie</title>
-<meta name="claude:search" content="A first-person 3D motorcycle wheelie game. You ride down an endless country road and try to hold the front wheel up as long as possible using throttle, rear brake and weight shift, keeping a pitch needle in the green balance zone. Low-poly trees, houses and mountains at sunset; keyboard, gamepad and touch controls; arcade balance game.">
+<meta name="claude:search" content="A first-person 3D motorcycle wheelie game. You ride down an endless country road and try to hold the front wheel up as long as possible using throttle, rear brake and weight shift, keeping a pitch needle in the green balance zone. Low-poly trees, houses and mountains at sunset; keyboard, gamepad and touch controls, manual gearbox with clutch or automatic; arcade balance game.">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 { "imports": { "three": "./lib/three.module.js" } }
@@ -38,14 +38,17 @@
   </div>
   <div class="controls">
     <div><b>W / ↑ / RT</b> throttle · roll off, then snap it back on to pop the front up</div>
-    <div><b>S / ↓ / LT</b> rear brake · at a stop, hold it and rev, then let go to launch</div>
+    <div><b>S / ↓ / LT</b> rear brake · brings the nose down</div>
     <div><b>A D / ← → / stick</b> shift your weight left and right</div>
+    <div class="manualOnly"><b>Space / Shift / LB</b> clutch · <b>E / Y</b> shift up · <b>Q / X</b> shift down</div>
     <div><b>M</b> sound on/off · <b>U</b> mph / km/h</div>
   </div>
-  <p class="tip">Pop it under 30 mph (48 km/h): the faster you go the tighter the timing. Supermoto lifts in 1st–2nd, Sport 600 in 1st–3rd, Cruiser in 1st only.<br>
+  <p class="tip">Pop it under 30 mph (48 km/h): the faster you go the tighter the timing. Supermoto lifts in 1st–2nd, Sport 600 in 1st–3rd, Cruiser in 1st only.
+  <span class="manualOnly">Or pull the clutch, rev it and dump it.</span><span class="autoOnly">At a stop, hold the brake and rev, then let go to launch.</span><br>
   Keep the needle in the <span class="green">green</span>. Drop under the red line and it's over; past 12 o'clock only the rear brake saves you.</p>
+  <button id="gbBtn" class="gb">Gearbox</button>
   <button id="startBtn">RIDE</button>
-  <p class="hint">Space / Enter / Ⓐ</p>
+  <p class="hint">Enter / Ⓐ · G switches gearbox</p>
 </div>
 
 <div id="over" class="screen hidden">
@@ -57,6 +60,9 @@
 </div>
 
 <div id="touch" class="hidden">
+  <div class="tshift" id="tshift">
+    <button data-k="clutch" class="clutch">CLUTCH</button><button data-k="down">▼</button><button data-k="up">▲</button>
+  </div>
   <div class="tleft">
     <button data-k="left">◀</button><button data-k="right">▶</button>
   </div>

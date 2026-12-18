@@ -62,6 +62,10 @@ html, body {
 #touch { position: fixed; left: 0; right: 0; bottom: 170px; pointer-events: none; }
 #touch > div { position: absolute; bottom: 0; display: flex; gap: 12px; padding: 0 16px; }
 .tleft { left: 0; } .tright { right: 0; }
+#touch > div.tshift { left: 0; bottom: 100px; }
+#touch button.clutch { background: rgba(80,140,255,.4); font-size: 13px; }
+.screen button.gb { background: rgba(255,255,255,.15); color: #fff; box-shadow: none; font-size: 15px;
+  padding: 8px 16px; margin-bottom: 12px; display: block; margin-left: auto; margin-right: auto; }
 #touch button {
   pointer-events: auto; width: 84px; height: 84px; border-radius: 50%;
   border: 3px solid rgba(255,255,255,.6); background: rgba(0,0,0,.3); color: #fff;
@@ -75,6 +79,7 @@ html, body {
   #touch { bottom: 160px; }
   #touch button { width: 70px; height: 70px; }
   #touch button.gas { width: 84px; height: 84px; }
+  #touch > div.tshift { bottom: 84px; }
 }
 
 .picker { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-bottom: 16px; }
