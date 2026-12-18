@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Wheelie</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="cur" class="panel">
+    <div class="label">WHEELIE</div>
+    <div class="big"><span id="curDist">0.0</span><small> m</small></div>
+  </div>
+  <div id="best" class="panel">
+    <div class="label">BEST</div>
+    <div class="mid"><span id="bestDist">0.0</span><small> m</small></div>
+    <div class="label">THIS RUN <span id="runDist">0</span> m</div>
+  </div>
+  <canvas id="gauge" width="260" height="150"></canvas>
+  <div id="msg"></div>
+</div>
+
+<div id="title" class="screen">
+  <h1>WHEELIE</h1>
+  <p class="sub">first person · hold it as long as you can</p>
+  <div class="controls">
+    <div><b>W / ↑ / RT</b> throttle: lifts the front</div>
+    <div><b>S / ↓ / LT</b> rear brake: brings it down</div>
+    <div><b>A D / ← → / stick</b> shift your weight left and right</div>
+    <div><b>M</b> sound on/off</div>
+  </div>
+  <p class="tip">Keep the needle in the <span class="green">green</span>. Past the red line you flip over backwards.<br>
+  Wheelies pop easiest at low speed, and the bike gets steadier side to side the faster you go.</p>
+  <button id="startBtn">RIDE</button>
+  <p class="hint">Space / Enter / Ⓐ</p>
+</div>
+
+<div id="over" class="screen hidden">
+  <h1 id="overTitle">CRASHED</h1>
+  <p id="overWhy" class="sub"></p>
+  <div id="overStats"></div>
+  <button id="againBtn">RIDE AGAIN</button>
+  <p class="hint">Space / Enter / Ⓐ</p>
+</div>
+
+<div id="touch" class="hidden">
+  <div class="tleft">
+    <button data-k="left">◀</button><button data-k="right">▶</button>
+  </div>
+  <div class="tright">
+    <button data-k="brake" class="brake">BRAKE</button><button data-k="gas" class="gas">GAS</button>
+  </div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
