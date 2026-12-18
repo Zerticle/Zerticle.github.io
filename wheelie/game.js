@@ -355,28 +355,46 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); touch.brake = touch.clutch = false; touch.gas = 0; });
 
+// Phone controls use raw touch events, each one following its own finger. With
+// pointer events, iPhone Safari can read two thumbs as a pinch and cancel both,
+// which let the throttle snap shut at the moment you let the clutch out.
+// Mouse and pen still go through pointer events.
+function hold(el, down, move, up) {
+  let tid = null;
+  el.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (tid !== null) return;
+    const t = e.changedTouches[0]; tid = t.identifier; down(t);
+  }, { passive: false });
+  el.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) if (t.identifier === tid) move(t);
+  }, { passive: false });
+  const end = (e) => { for (const t of e.changedTouches) if (t.identifier === tid) { tid = null; up(); } };
+  el.addEventListener('touchend', end);
+  el.addEventListener('touchcancel', end);
+  el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; e.preventDefault(); el.setPointerCapture(e.pointerId); down(e); });
+  el.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && el.hasPointerCapture(e.pointerId)) move(e); });
+  el.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') up(); });
+  el.addEventListener('pointercancel', (e) => { if (e.pointerType !== 'touch') up(); });
+}
 for (const b of document.querySelectorAll('#touch button')) {
   const k = b.dataset.k;
-  const on = (e) => {
-    e.preventDefault(); b.setPointerCapture(e.pointerId); touch[k] = true; b.classList.add('on'); audioWake();
+  hold(b, () => {
+    touch[k] = true; b.classList.add('on'); audioWake();
     if (k === 'up') shiftReq = 1;
     if (k === 'down') shiftReq = -1;
-  };
-  const off = (e) => { e.preventDefault(); touch[k] = false; b.classList.remove('on'); };
-  b.addEventListener('pointerdown', on);
-  b.addEventListener('pointerup', off);
-  b.addEventListener('pointercancel', off);
-  b.addEventListener('lostpointercapture', off);   // never leave a button stuck held
+  }, () => {}, () => { touch[k] = false; b.classList.remove('on'); });
 }
 // phone throttle: slide up to open it, let go and it snaps shut
 {
   const sl = document.getElementById('gasSlider'), fill = sl.querySelector('.fill');
   const set = (v) => { touch.gas = v; fill.style.height = (v * 100) + '%'; };
   const at = (e) => { const r = sl.getBoundingClientRect(); set(Math.max(0, Math.min(1, (r.bottom - e.clientY) / (r.height * 0.9)))); };
-  sl.addEventListener('pointerdown', (e) => { e.preventDefault(); sl.setPointerCapture(e.pointerId); at(e); audioWake(); });
-  sl.addEventListener('pointermove', (e) => { if (sl.hasPointerCapture(e.pointerId)) at(e); });
-  for (const ev of ['pointerup', 'pointercancel']) sl.addEventListener(ev, () => set(0));
+  hold(sl, (e) => { at(e); audioWake(); }, at, () => set(0));
 }
+// no pinch or double-tap zoom stealing touches from the controls
+document.addEventListener('gesturestart', (e) => e.preventDefault());
 // phone bike switcher: cycles the three bikes and starts a fresh run
 document.getElementById('bikeBtn').onclick = () => {
   const ids = Object.keys(BIKES), next = ids[(ids.indexOf(B.id) + 1) % ids.length];
@@ -662,7 +680,8 @@ function step(dt, inp) {
   const canLift = inGear && s.gear < B.liftGear && s.v <= T.liftMax && !s.stalled;
   const harder = 1 - T.liftHard * Math.min(1, s.v / T.liftMax) ** 1.3;   // faster = harder
   const pf = gearPower / (T.maxAccel * 1.15);
-  const dumped = inGear && s.leverPrev >= 0.3 && lever < 0.3 && s.inT < 0.3 && inp.gas > 0.25;
+  // the revs stored in the engine do the work, even if you roll off as you let it out
+  const dumped = inGear && s.leverPrev >= 0.3 && lever < 0.3 && s.inT < 0.3;
   // spare revs over what the back wheel is turning: the more you let out the
   // clutch with, the harder it kicks. Too many and it goes over backwards.
   const dumpHit = dumped ? Math.min(1.7, Math.max(0, s.dumpRpm / B.redline) / (0.6 * s.dumpHead ** 0.75)) : 0;
@@ -672,6 +691,7 @@ function step(dt, inp) {
   } else if (c > 0.9 && s.prevGas < 0.8 && inp.gas >= 0.8 && s.offT < 0.45) {
     pop = Math.min(1, Math.max(0, s.fkSnap) / T.fkFull) * pf * harder * Math.min(1, torque(s.rpm / B.redline) / 0.9);
   }
+  if (!inGear && s.leverPrev >= 0.3 && lever < 0.3 && s.inT < 0.3) flash('IN NEUTRAL · ' + (isTouch ? '▲' : 'E') + ' FOR 1ST', 1);
   s.leverPrev = lever; s.prevGas = inp.gas;
   if (pop > 0) {
     s.lastPop = canLift ? Math.min(1, pop) : 0;
@@ -940,7 +960,7 @@ function updateHud(dt, inp) {
   // input bars
   g.fillStyle = 'rgba(80,230,110,.9)'; g.fillRect(W - 14, H - 4 - inp.gas * 60, 8, inp.gas * 60);
   g.fillStyle = 'rgba(240,60,50,.9)'; g.fillRect(6, H - 4 - inp.brake * 60, 8, inp.brake * 60);
-  if (manual) { g.fillStyle = 'rgba(120,180,255,.9)'; g.fillRect(18, H - 4 - s.lever * 60, 8, s.lever * 60); }
+  g.fillStyle = 'rgba(120,180,255,.9)'; g.fillRect(18, H - 4 - s.lever * 60, 8, s.lever * 60);   // clutch lever
 }
 
 function updateAudio(inp) {
