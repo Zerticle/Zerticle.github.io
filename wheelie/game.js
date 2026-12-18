@@ -48,10 +48,10 @@ const T = {
   liftHard: 0.12,                // how much harder a pop gets at 30 mph
   coastWin: 5 * Math.PI / 180,   // just past 12 o'clock: a flat spot where it coasts with no gas or brake
   coastDamp: 2.4,                // how quickly it settles in that window
-  coastV: 5.4,                   // m/s (12 mph): slower than this in the window and it sinks back
+  coastV: 4.0,                   // m/s (9 mph): slower than this in the window and it sinks back
   overPull: 0.6,                 // past the coasting window it always tips over unless braked
   greenW: 12 * Math.PI / 180,    // the green balance zone below 12 o'clock
-  coastPull: 0.7,                // how gently it sinks
+  coastPull: 0.4,                // how gently it sinks
 };
 const T0 = { ...T };
 // The rider's hips ride with the bike; the torso stays more upright, so the
@@ -622,7 +622,7 @@ function step(dt, inp) {
     if (!up) {                       // on the back wheel it holds its gear: no shifting mid-wheelie
       // shifts up early enough to leave revs for a clutch-up, but holds the
       // highest gear that can still lift it as long as it can
-      const g = B.gears.findIndex((top, i) => s.v < top * (i < B.liftGear - 1 ? 0.85 : 0.97));
+      const g = B.gears.findIndex((top, i) => s.v < top * (i < B.liftGear - 1 ? 0.7 : 0.97));
       s.gear = g < 0 ? n - 1 : g;
     }
     lever = inp.clutch || 0;                            // the clutch still works for popping it
@@ -678,12 +678,12 @@ function step(dt, inp) {
   // in the coasting window just past 12 o'clock the bike floats: rolling off
   // doesn't tip the nose and engine braking only bleeds speed off gently
   const coasting = s.up && s.th >= T.balance && s.th <= T.balance + T.coastWin;
-  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= 0.35;
+  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= 0.15;
   // on the back wheel the rear brake mostly brings the nose down; it only
   // scrubs off a little speed, so a catch doesn't kill the wheelie
   const brakeA = inp.brake * T.brakeDecel * (s.v > 0.3 ? 1 : 0) * (s.up ? 0.35 : 1);
   const brakeP = inp.brake * T.brakeDecel * (s.v > 0.3 || up ? 1 : 0);   // nose-down moment, even rolling slowly
-  const drag = 0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);
+  const drag = (0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0)) * (coasting ? 0.5 : 1) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);   // floating in the window it rolls on
   s.accel = driveA - brakeA - drag;
   // in the green the drive holds the nose up instead of adding speed past ~97% revs
   const speedA = greenUp && inGear && lever < 0.1 && wheelRpm >= B.redline * 0.97 ? Math.min(0, driveA) : driveA;

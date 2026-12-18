@@ -429,8 +429,8 @@ export const BIKES = {
     id: 'sport', name: 'Sport 600', blurb: 'Inline four on raised stunt bars. Harder to lift, steadier once it is up.',
     wheelbase: 1.40, wheelR: 0.31, build: buildSport,
     hip: V(0, 0.9, -0.3), torso: V(0, 0.6, -0.12), look: -0.24,
-    gears: [7.5, 11, 14.5, 21, 30, 70], liftGear: 3, redline: 15000, pulses: 2, tone: 1.4,
-    phys: { balance: 76, gravity: 4.9, gravityTop: 2.7, maxAccel: 8.6, topSpeed: 72, rollTip: 2.2, drive: 0.56, popK: 2.65, topDamp: 0.9, inertia: 1.3, coastWin: 7 },
+    gears: [9.5, 14, 18.5, 24, 32, 70], liftGear: 3, redline: 15000, pulses: 2, tone: 1.4,
+    phys: { balance: 76, gravity: 4.9, gravityTop: 2.7, maxAccel: 8.6, topSpeed: 72, rollTip: 2.2, drive: 0.52, popK: 2.65, topDamp: 0.9, inertia: 1.3, coastWin: 7, dumpFast: 1.3 },
   },
   cruiser: {
     id: 'cruiser', name: 'Cruiser', blurb: 'Heavy V-twin, long and low. Takes real effort to lift, slow and stable once it is up.',
