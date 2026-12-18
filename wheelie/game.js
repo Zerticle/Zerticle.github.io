@@ -3,6 +3,12 @@
 // so as the nose comes up you watch the bars and front wheel climb into view.
 import * as THREE from 'three';
 
+// localStorage can be unavailable (private mode, sandboxed frames)
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* not saved */ } },
+};
+
 // ---------------------------------------------------------------- tuning
 const T = {
   balance: 70 * Math.PI / 180,   // balance point (needle straight up in the green)
@@ -407,7 +413,7 @@ function readInput(dt) {
 }
 
 // ---------------------------------------------------------------- sound
-let actx = null, eng = null, muted = localStorage.getItem('wheelie.muted') === '1';
+let actx = null, eng = null, muted = store.get('wheelie.muted') === '1';
 function audioWake() {
   if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
   try {
@@ -432,7 +438,7 @@ function audioWake() {
 }
 function toggleMute() {
   muted = !muted;
-  localStorage.setItem('wheelie.muted', muted ? '1' : '0');
+  store.set('wheelie.muted', muted ? '1' : '0');
   if (eng) eng.master.gain.value = muted ? 0 : 0.35;
   flash(muted ? 'SOUND OFF' : 'SOUND ON', 0.8);
 }
@@ -450,7 +456,7 @@ function thud(strength) {
 const GEARS = [11, 18, 26, 34, 47];   // top speed per gear, m/s
 let state = 'title';
 let s;   // physics state
-let best = parseFloat(localStorage.getItem('wheelie.best') || '0');
+let best = parseFloat(store.get('wheelie.best') || '0');
 let shake = 0, crashT = 0, msgT = 0;
 function freshState() {
   return {
@@ -489,7 +495,7 @@ function endWheelie() {
   if (s.wheelie > 3) {
     if (s.wheelie > s.runBest) s.runBest = s.wheelie;
     if (s.wheelie > best) {
-      best = s.wheelie; localStorage.setItem('wheelie.best', best.toFixed(1));
+      best = s.wheelie; store.set('wheelie.best', best.toFixed(1));
       flash('NEW RECORD ' + best.toFixed(1) + ' m', 1.6);
     } else if (s.wheelie > 25) {
       flash(s.wheelie.toFixed(1) + ' m', 1.1);
