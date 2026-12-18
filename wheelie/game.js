@@ -679,7 +679,9 @@ function step(dt, inp) {
   // doesn't tip the nose and engine braking only bleeds speed off gently
   const coasting = s.up && s.th >= T.balance && s.th <= T.balance + T.coastWin;
   if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= 0.35;
-  const brakeA = inp.brake * T.brakeDecel * (s.v > 0.3 ? 1 : 0);
+  // on the back wheel the rear brake mostly brings the nose down; it only
+  // scrubs off a little speed, so a catch doesn't kill the wheelie
+  const brakeA = inp.brake * T.brakeDecel * (s.v > 0.3 ? 1 : 0) * (s.up ? 0.35 : 1);
   const brakeP = inp.brake * T.brakeDecel * (s.v > 0.3 || up ? 1 : 0);   // nose-down moment, even rolling slowly
   const drag = 0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);
   s.accel = driveA - brakeA - drag;

@@ -423,14 +423,14 @@ export const BIKES = {
     wheelbase: 1.48, wheelR: 0.31, build: buildMoto,
     hip: V(0, 0.98, -0.42), torso: V(0, 0.62, -0.14), look: -0.22,
     gears: [9, 14.5, 21, 28, 36, 48], liftGear: 2, redline: 9500, pulses: 0.5, tone: 0.9,
-    phys: { balance: 72, gravity: 4.0, gravityTop: 3.1, maxAccel: 9.8, topSpeed: 50, rollTip: 2.8, drive: 0.5, popK: 3.05, gasLag: 0.22 },
+    phys: { balance: 72, gravity: 4.0, gravityTop: 3.1, maxAccel: 9.8, topSpeed: 50, rollTip: 2.8, drive: 0.5, popK: 3.05, gasLag: 0.14, topDamp: 0.7, inertia: 1.25, coastWin: 7 },
   },
   sport: {
     id: 'sport', name: 'Sport 600', blurb: 'Inline four on raised stunt bars. Harder to lift, steadier once it is up.',
     wheelbase: 1.40, wheelR: 0.31, build: buildSport,
     hip: V(0, 0.9, -0.3), torso: V(0, 0.6, -0.12), look: -0.24,
     gears: [7.5, 11, 14.5, 21, 30, 70], liftGear: 3, redline: 15000, pulses: 2, tone: 1.4,
-    phys: { balance: 76, gravity: 4.9, gravityTop: 2.7, maxAccel: 8.6, topSpeed: 72, rollTip: 2.2, drive: 0.66, popK: 2.65 },
+    phys: { balance: 76, gravity: 4.9, gravityTop: 2.7, maxAccel: 8.6, topSpeed: 72, rollTip: 2.2, drive: 0.56, popK: 2.65, topDamp: 0.9, inertia: 1.3, coastWin: 7 },
   },
   cruiser: {
     id: 'cruiser', name: 'Cruiser', blurb: 'Heavy V-twin, long and low. Takes real effort to lift, slow and stable once it is up.',
