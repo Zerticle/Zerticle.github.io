@@ -620,7 +620,9 @@ function step(dt, inp) {
   } else {
     shiftReq = 0;
     if (!up) {                       // on the back wheel it holds its gear: no shifting mid-wheelie
-      const g = B.gears.findIndex(top => s.v < top * 0.97);
+      // shifts up early enough to leave revs for a clutch-up, but holds the
+      // highest gear that can still lift it as long as it can
+      const g = B.gears.findIndex((top, i) => s.v < top * (i < B.liftGear - 1 ? 0.85 : 0.97));
       s.gear = g < 0 ? n - 1 : g;
     }
     lever = inp.clutch || 0;                            // the clutch still works for popping it
@@ -666,7 +668,9 @@ function step(dt, inp) {
     // free revving answers the throttle straight away (no load on it)
     const free = IDLE + (s.stalled || s.cutT > 0 ? 0 : inp.gas) * (B.redline * 0.99 - IDLE);
     const slip = s.rpm - wheelRpm;
-    s.rpm += ((free - s.rpm) * (free > s.rpm ? 2.2 : 2) - c * 14 * slip) * dt;
+    // revs build quicker when they're already up (rolling), so a clutch-up at speed has time to flare
+    const riseK = 2.2 + 3 * Math.min(1, wheelRpm / B.redline);
+    s.rpm += ((free - s.rpm) * (free > s.rpm ? riseK : 2) - c * 14 * slip) * dt;
     driveA = c * Math.max(-1, Math.min(1, slip / 700)) * gearPower * 1.25 * torque(s.rpm / B.redline);
     if (s.rpm < 550 && c > 0.3) { if (manual) stall(); else s.rpm = 550; }
   }
