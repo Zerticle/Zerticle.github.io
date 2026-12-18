@@ -19,6 +19,10 @@ const T = {
   drive: 0.55,                   // nose-up torque per m/s² of engine acceleration
   brake: 0.62,                   // nose-down torque per m/s² of rear braking
   pitchDamp: 0.5,
+  topDamp: 0,                    // extra steadiness near the balance point
+  fallHeavy: 0,                  // extra pull down once the front is already dropping
+  inertia: 1,                    // heavier bikes answer slower, both up and down
+  gasLag: 0.04,                  // s: how softly the engine answers the throttle on the back wheel
   maxAccel: 9.5,                 // m/s² at standstill, fades toward top speed
   topSpeed: 46,                  // m/s
   brakeDecel: 8,
@@ -314,6 +318,7 @@ function setBike(id) {
   headlight.target.position.copy(P.lampAt).add(new THREE.Vector3(0, -0.9, -8));
   Object.assign(T, T0, B.phys, {
     balance: B.phys.balance * Math.PI / 180,
+    dropLine: (B.phys.dropLine || 18) * Math.PI / 180,
   });
   best = parseFloat(store.get('wheelie.best.' + B.id) || (B.id === 'moto' ? store.get('wheelie.best') : null) || '0');
   document.querySelectorAll('.bikePick').forEach(b => b.classList.toggle('on', b.dataset.bike === B.id));
@@ -477,7 +482,7 @@ function freshState() {
     gear: manual ? -1 : 0, rpm: 1100, accel: 0,
     up: false, dropping: false,  // wheelie established / front coming down
     fk: 0, fkv: 0,               // fork compression and its rate
-    offT: 1, fkSnap: 0, prevGas: 0, lastPop: -1,
+    gasA: 0, offT: 1, fkSnap: 0, prevGas: 0, lastPop: -1,
     lever: 0, leverPrev: 0, inT: 1, dumpRpm: 0, dumpHead: 1, stalled: false, cutT: 0,
     crash: null, nextBump: 160,
     wheelSpin: 0,
@@ -592,7 +597,8 @@ function step(dt, inp) {
   const wheelRpm = inGear ? s.v / B.gears[s.gear] * B.redline : 0;
   const gearPower = inGear ? T.maxAccel * Math.max(0, 1 - s.v / T.topSpeed) * (1.15 - s.gear * 0.06) : 0;
   s.cutT = Math.max(0, s.cutT - dt);
-  const gasE = s.stalled || s.cutT > 0 || s.rpm >= B.redline ? 0 : inp.gas;   // rev limiter / shift cut
+  s.gasA = s.up ? s.gasA + (inp.gas - s.gasA) * Math.min(1, dt / T.gasLag) : inp.gas;
+  const gasE = s.stalled || s.cutT > 0 || s.rpm >= B.redline ? 0 : s.gasA;   // rev limiter / shift cut
 
   let driveA = 0;
   if (!manual && lever < 0.05) {
@@ -666,8 +672,14 @@ function step(dt, inp) {
     // not up yet: the engine alone can't hold it, only a good pop gets it past the drop line
     al = up ? -T.zoneDrop * (2 - inp.gas) - T.brake * brakeP - T.pitchDamp * s.om : 0;
   } else {
-    al = -T.gravity * Math.cos(s.th + (Math.PI / 2 - T.balance))
-      + T.drive * engineA - T.brake * brakeP - T.pitchDamp * s.om;
+    const near = Math.max(0, 1 - Math.abs(s.th - T.balance) / 0.3);
+    // below 12 o'clock it takes real throttle to climb back; past it the bike
+    // tips over at its own (gentler) rate
+    const grav = s.th < T.balance ? T.gravity : (T.gravityTop || T.gravity);
+    // a heavy bike that's already falling carries that momentum: harder to catch
+    const fall = s.th < T.balance && s.om < 0 ? 1 + T.fallHeavy * Math.min(1, -s.om / 0.4) : 1;
+    al = (-grav * fall * Math.cos(s.th + (Math.PI / 2 - T.balance))
+      + T.drive * engineA - T.brake * brakeP - (T.pitchDamp + T.topDamp * near) * s.om) / T.inertia;
   }
   if (!up && al < 0) { al = 0; if (s.om < 0) s.om = 0; }   // front wheel takes the load
   s.om += al * dt;
@@ -809,11 +821,23 @@ function updateWorld(dt) {
       if (tmpE.lengthSq() > 1e-6) eyeW.addScaledVector(tmpE.normalize(), want - d);
     }
   }
+  // keep your head out of the bike: in the bike's own frame the eye has to stay
+  // above a line from the seat, over the tank, to just above the bars. At big
+  // angles that means lying back over the seat instead of sitting in the tank.
+  tmpA.copy(eyeW); bike.worldToLocal(tmpA);
+  {
+    const gz = P.grips[0].z, gy = P.grips[0].y, hz = B.hip.z, hy = B.hip.y;
+    if (tmpA.z > gz - 0.35) {
+      const u = Math.max(0, Math.min(1, (hz - tmpA.z) / (hz - gz)));
+      const floorY = hy + 0.36 + (gy + 0.3 - hy - 0.36) * u;
+      if (tmpA.y < floorY) { tmpA.y = floorY; bike.localToWorld(tmpA); eyeW.copy(tmpA); }
+    }
+  }
   updateArms();
   let pitch = s.th * HEAD_FOLLOW + B.look, roll = -s.ph * 0.8;
   if (state === 'crashed') {
     const k = Math.min(1, crashT / 0.9), e = 1 - Math.pow(1 - k, 3);
-    if (s.crash === 'loop') { pitch += e * 1.3; roll += e * 0.6; }
+    if (s.crash === 'loop') { pitch += e * 1.1; roll += e * 0.5; eyeW.z += e * 1.8; }   // thrown off the back
     else { roll += Math.sign(-s.ph || 1) * e * 1.2; pitch -= e * 0.3; }
     eyeW.y += (0.35 - eyeW.y) * e;
   }
