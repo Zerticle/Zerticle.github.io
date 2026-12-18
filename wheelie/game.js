@@ -315,7 +315,8 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyM') toggleMute();
   if (e.code === 'KeyU') { imperial = !imperial; store.set('wheelie.units', imperial ? 'imp' : 'met'); flash(imperial ? 'MPH · FEET' : 'KM/H · METRES', 0.8); }
-  if (state !== 'riding' && (e.code === 'Digit1' || e.code === 'Digit2')) setBike(e.code === 'Digit1' ? 'moto' : 'sport');
+  const pick = { Digit1: 'moto', Digit2: 'sport', Digit3: 'cruiser' }[e.code];
+  if (state !== 'riding' && pick) setBike(pick);
   if ((e.code === 'Space' || e.code === 'Enter') && state !== 'riding') startRun();
   audioWake();
 });
@@ -663,7 +664,11 @@ function updateWorld(dt) {
     shW.copy(SHOULDER).applyQuaternion(qPitch).applyQuaternion(qRoll).applyQuaternion(qYaw).add(eyeW);
     gripW.copy(P.grips[0]).add(P.grips[1]).multiplyScalar(0.5); bike.localToWorld(gripW);
     const d = shW.distanceTo(gripW), want = ARM_REACH * straighten + d * (1 - straighten);
-    if (d < want) eyeW.addScaledVector(tmpE.copy(shW).sub(gripW).normalize(), want - d);
+    if (d < want) {
+      // lean back, never duck: on tall bars the grips can end up above your shoulders
+      tmpE.copy(shW).sub(gripW); if (tmpE.y < 0) tmpE.y = 0;
+      if (tmpE.lengthSq() > 1e-6) eyeW.addScaledVector(tmpE.normalize(), want - d);
+    }
   }
   updateArms();
   let pitch = s.th * HEAD_FOLLOW + B.look, roll = -s.ph * 0.8;

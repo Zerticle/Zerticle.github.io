@@ -89,3 +89,9 @@ html, body {
 .screen .bikePick.on b { color: #ffd23f; }
 .screen .bikePick:active { transform: none; box-shadow: none; }
 @media (max-height: 700px) { .controls { font-size: 14px; } .tip { display: none; } .screen h1 { font-size: 56px; } }
+@media (max-width: 600px) {
+  .picker { flex-wrap: nowrap; gap: 8px; width: 100%; }
+  .screen .bikePick { width: auto; flex: 1 1 0; padding: 10px 8px; text-align: center; }
+  .screen .bikePick span, .screen .bikePick i { display: none; }
+  .screen .bikePick b { font-size: 15px; margin: 0; }
+}

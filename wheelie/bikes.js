@@ -303,6 +303,116 @@ function drawTach(g, info) {
   g.fillStyle = '#2bff5a'; g.fillRect(112, 82, 8, 6); g.fillStyle = '#ffae00'; g.fillRect(126, 82, 8, 6);
 }
 
+// ------------------------------------------------------------------ black cruiser
+function quiltTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#121212'; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = '#2c2c2c'; g.lineWidth = 3;
+  for (let i = -128; i < 256; i += 32) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.stroke();
+    g.beginPath(); g.moveTo(i, 128); g.lineTo(i + 128, 0); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 3);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function buildCruiser(b) {
+  const RF = 0.34, RR = 0.33, WB = 1.63;
+  const gloss = mat(0x050506, { roughness: 0.12, metalness: 0.4 });
+  const front = wheel(RF, { cast: 5, rim: M.satin, width: 0.06, disc: 0.15 });
+  front.position.set(0, RF, -WB); b.add(front);
+  const rear = wheel(RR, { cast: 5, rim: M.satin, width: 0.1, disc: 0.13 });
+  rear.position.set(0, RR, 0); b.add(rear);
+
+  // raked chrome fork, wide-ish
+  const top = V(0, 0.98, -1.17), axle = V(0, RF, -WB);
+  for (const s of [-0.12, 0.12]) {
+    const a = V(s, top.y + 0.02, top.z), c = V(s, axle.y, axle.z), mid = a.clone().lerp(c, 0.55);
+    b.add(rod(a, mid, 0.024, M.chrome)); b.add(rod(mid, c, 0.034, M.satin));
+  }
+  const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.12), M.satin); clamp.position.set(0, top.y + 0.02, top.z); b.add(clamp);
+  // tall black risers and a wide pulled-back bar
+  const grips = [];
+  for (const s of [-1, 1]) b.add(rod(V(s * 0.07, top.y + 0.03, top.z + 0.02), V(s * 0.08, 1.27, -1.1), 0.02, M.black));
+  b.add(tube([V(-0.43, 1.3, -0.9), V(-0.3, 1.29, -1.0), V(-0.1, 1.28, -1.1), V(0.1, 1.28, -1.1), V(0.3, 1.29, -1.0), V(0.43, 1.3, -0.9)], 0.017, M.black, 40));
+  const riserClamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.05), M.black); riserClamp.position.set(0, 1.285, -1.1); b.add(riserClamp);
+  for (const s of [-1, 1]) {
+    b.add(rod(V(s * 0.3, 1.293, -0.995), V(s * 0.44, 1.302, -0.885), 0.023, M.rubber));
+    grips.push(V(s * 0.38, 1.3, -0.94));
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.06), M.black); sw.position.set(s * 0.25, 1.29, -1.03); sw.rotation.y = s * 0.5; b.add(sw);
+    b.add(rod(V(s * 0.22, 1.3, -1.06), V(s * 0.4, 1.29, -0.99), 0.008, M.black));
+  }
+  // small round speedo on the risers
+  const dashG = new THREE.Group(); dashG.position.set(0, 1.33, -1.1); dashG.rotation.x = -0.9; b.add(dashG);
+  const bezel = cyl(0.055, 0.055, 0.04, M.black, 24); bezel.rotation.x = Math.PI / 2; bezel.position.z = -0.02; dashG.add(bezel);
+  const scr = screen(128, 128, drawRound);
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.048, 24), new THREE.MeshBasicMaterial({ map: scr.tex })); face.position.z = 0.001; dashG.add(face);
+  // chrome headlight bucket
+  const bucket = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), M.chrome);
+  bucket.rotation.x = Math.PI / 2; bucket.position.set(0, 0.95, -1.27); b.add(bucket);
+  const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.095, 20), M.lens); lamp.position.set(0, 0.95, -1.375); lamp.rotation.y = Math.PI; b.add(lamp);
+  const fender = new THREE.Mesh(new THREE.CylinderGeometry(RF + 0.03, RF + 0.03, 0.14, 20, 1, true, -0.4, 1.4), gloss);
+  fender.material.side = THREE.DoubleSide; fender.rotation.z = Math.PI / 2; fender.position.copy(front.position); b.add(fender);
+
+  // fat gloss-black tank, chrome cap off to the right
+  const tank = new THREE.Mesh(new THREE.SphereGeometry(0.2, 28, 18), gloss);
+  tank.scale.set(1.05, 0.62, 1.55); tank.position.set(0, 0.88, -0.8); b.add(tank);
+  const cap = cyl(0.032, 0.032, 0.014, M.chrome, 20); cap.position.set(0.075, 1.0, -0.86); cap.rotation.z = -0.25; b.add(cap);
+  // diamond-stitched solo seat
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.5), new THREE.MeshStandardMaterial({ map: quiltTex(), roughness: 0.7 }));
+  seat.position.set(0, 0.72, -0.25); b.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.08), M.black); back.position.set(0, 0.78, 0.0); b.add(back);
+  // rear fender
+  const rf = new THREE.Mesh(new THREE.CylinderGeometry(RR + 0.04, RR + 0.04, 0.24, 20, 1, true, 1.2, 1.6), gloss);
+  rf.material.side = THREE.DoubleSide; rf.rotation.z = Math.PI / 2; rf.position.set(0, RR, 0); b.add(rf);
+
+  // V-twin: two finned cylinders in a V, chrome covers, round air cleaner on the right
+  for (const [z, tilt] of [[-0.88, 0.4], [-0.55, -0.4]]) {
+    const cylG = new THREE.Group(); cylG.position.set(0, 0.48, z); cylG.rotation.x = tilt; b.add(cylG);
+    for (let i = 0; i < 6; i++) { const fin = cyl(0.13, 0.13, 0.012, M.satin, 18); fin.position.y = 0.05 + i * 0.035; cylG.add(fin); }
+    const head = cyl(0.12, 0.13, 0.08, M.chrome, 18); head.position.y = 0.3; cylG.add(head);
+  }
+  const crank = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.45), M.satin); crank.position.set(0, 0.36, -0.7); b.add(crank);
+  const primary = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 24), M.chrome);
+  primary.rotation.z = Math.PI / 2; primary.position.set(-0.2, 0.36, -0.5); b.add(primary);
+  const air = cyl(0.12, 0.12, 0.06, M.chrome, 28); air.rotation.z = Math.PI / 2; air.position.set(0.2, 0.62, -0.72); b.add(air);
+  b.add(rod(V(0, 0.92, -1.15), V(0, 0.6, -0.4), 0.04, M.black));
+  // swingarm and the exposed rear shocks
+  for (const s of [-1, 1]) {
+    b.add(rod(V(s * 0.14, RR, 0), V(s * 0.14, 0.4, -0.6), 0.03, M.black));
+    b.add(rod(V(s * 0.15, RR + 0.04, -0.02), V(s * 0.16, 0.78, -0.12), 0.035, M.satin));
+  }
+  // staggered duals on the right
+  for (const [y, len] of [[0.36, 0.9], [0.27, 1.0]]) {
+    b.add(tube([V(0.12, 0.55, -0.95), V(0.2, 0.32, -0.8), V(0.22, y, -0.4), V(0.23, y + 0.03, 0.2 + (len - 0.9))], 0.03, M.chrome, 24));
+  }
+  // forward controls: pegs out front
+  for (const s of [-1, 1]) b.add(rod(V(s * 0.2, 0.38, -0.95), V(s * 0.34, 0.38, -0.95), 0.015, M.chrome));
+
+  rider(b, { hip: V(0, 0.8, -0.3), knee: V(0.27, 0.78, -0.82), gloveAt: [0.38, 1.3, -0.94] });
+  return { front, rear, screen: scr, grips, lampAt: V(0, 0.95, -1.39) };
+}
+
+function drawRound(g, info) {
+  const c = 64;
+  g.fillStyle = '#0c0c0c'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#f0ede4'; g.beginPath(); g.arc(c, c, 60, 0, Math.PI * 2); g.fill();
+  const a0 = Math.PI * 0.8, span = Math.PI * 1.4, max = info.unit === 'mph' ? 120 : 200;
+  g.strokeStyle = '#111'; g.fillStyle = '#111'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i <= 12; i++) {
+    const a = a0 + span * i / 12, r1 = 56, r2 = i % 2 ? 50 : 46;
+    g.lineWidth = i % 2 ? 1.5 : 2.5;
+    g.beginPath(); g.moveTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1); g.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2); g.stroke();
+    if (!(i % 2)) g.fillText(String(max * i / 12), c + Math.cos(a) * 36, c + Math.sin(a) * 36);
+  }
+  g.fillStyle = '#9fb59a'; g.fillRect(44, 82, 40, 16);
+  g.fillStyle = '#1a2418'; g.font = 'bold 11px monospace'; g.fillText(info.gear + ' ' + info.unit, c, 91);
+  const an = a0 + span * Math.min(1, info.speed / max);
+  g.strokeStyle = '#e8301a'; g.lineWidth = 3; g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.cos(an) * 52, c + Math.sin(an) * 52); g.stroke();
+  g.fillStyle = '#222'; g.beginPath(); g.arc(c, c, 6, 0, Math.PI * 2); g.fill();
+}
+
 // ------------------------------------------------------------------ specs
 export const BIKES = {
   moto: {
@@ -318,5 +428,12 @@ export const BIKES = {
     hip: V(0, 0.9, -0.24), torso: V(0, 0.56, -0.2), look: -0.3,
     gears: [17, 25, 33, 41, 50, 70], redline: 13500, pulses: 2, tone: 1.4,
     phys: { balance: 76, gravity: 2.7, maxAccel: 8.6, topSpeed: 72, rollTip: 2.2, drive: 0.5 },
+  },
+  cruiser: {
+    id: 'cruiser', name: 'Cruiser', blurb: 'Heavy V-twin, long and low. Takes real effort to lift, slow and stable once it is up.',
+    wheelbase: 1.63, wheelR: 0.33, build: buildCruiser,
+    hip: V(0, 0.8, -0.3), torso: V(0, 0.64, -0.06), look: -0.2,
+    gears: [14, 22, 30, 40, 54], redline: 5800, pulses: 1, tone: 0.65,
+    phys: { balance: 68, gravity: 2.5, maxAccel: 8.2, topSpeed: 54, rollTip: 1.9, drive: 0.46, brakeDecel: 7 },
   },
 };
