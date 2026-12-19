@@ -336,6 +336,7 @@ function setBike(id) {
     coastWin: (B.phys.coastWin || 5) * Math.PI / 180,
   });
   best = parseFloat(store.get('wheelie.best.' + B.id) || (B.id === 'moto' ? store.get('wheelie.best') : null) || '0');
+  engineVoice();                  // each bike sounds like its own engine
   document.querySelectorAll('.bikePick').forEach(b => b.classList.toggle('on', b.dataset.bike === B.id));
 }
 
@@ -460,13 +461,20 @@ function audioWake() {
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     const master = actx.createGain(); master.gain.value = muted ? 0 : 0.35; master.connect(actx.destination);
-    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 3; lp.connect(master);
-    const gain = actx.createGain(); gain.gain.value = 0.1; gain.connect(lp);
-    const o1 = actx.createOscillator(); o1.type = 'sawtooth';
-    const o2 = actx.createOscillator(); o2.type = 'square';
-    const g2 = actx.createGain(); g2.gain.value = 0.5;
-    o1.connect(gain); o2.connect(g2); g2.connect(gain);
-    o1.start(); o2.start();
+    // engine: one oscillator whose waveform is this bike's firing pattern over a
+    // full four-stroke cycle (two crank turns), roughed up by a waveshaper and
+    // shaped by an exhaust-like lowpass
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.connect(master);
+    const gain = actx.createGain(); gain.gain.value = 0; gain.connect(lp);
+    const shaper = actx.createWaveShaper(); shaper.oversample = '2x'; shaper.connect(gain);
+    const o1 = actx.createOscillator(); o1.connect(shaper); o1.start();
+    // rasp: filtered noise riding on the throttle (intake and mechanical clatter)
+    const rbuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+    const rd = rbuf.getChannelData(0); for (let i = 0; i < rd.length; i++) rd[i] = Math.random() * 2 - 1;
+    const rs = actx.createBufferSource(); rs.buffer = rbuf; rs.loop = true;
+    const rf = actx.createBiquadFilter(); rf.type = 'bandpass'; rf.Q.value = 1.2;
+    const rg = actx.createGain(); rg.gain.value = 0;
+    rs.connect(rf); rf.connect(rg); rg.connect(lp); rs.start();
     // wind noise
     const buf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
     const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -474,8 +482,24 @@ function audioWake() {
     const nf = actx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 600; nf.Q.value = 0.6;
     const ng = actx.createGain(); ng.gain.value = 0;
     ns.connect(nf); nf.connect(ng); ng.connect(master); ns.start();
-    eng = { master, lp, gain, o1, o2, ng };
+    eng = { master, lp, gain, shaper, o1, rf, rg, ng };
+    engineVoice();
   } catch (e) { actx = null; }
+}
+// build this bike's engine voice: its firing pattern as a waveform, plus how hard it's driven
+function engineVoice() {
+  if (!eng) return;
+  const S = B.sound, N = 96, re = new Float32Array(N), im = new Float32Array(N);
+  for (let n = 1; n < N; n++) {
+    const env = Math.exp(-((Math.PI * n * S.width) ** 2)) * n ** -S.tilt;   // each bang is a short pulse
+    for (const [ph, a] of S.fires) { re[n] += a * env * Math.cos(2 * Math.PI * n * ph); im[n] -= a * env * Math.sin(2 * Math.PI * n * ph); }
+  }
+  eng.o1.setPeriodicWave(actx.createPeriodicWave(re, im));
+  const curve = new Float32Array(1024), k = S.drive;
+  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(k * x) / Math.tanh(k); }
+  eng.shaper.curve = curve;
+  eng.lp.Q.value = S.q;
+  eng.rf.frequency.value = S.raspF;
 }
 function toggleMute() {
   muted = !muted;
@@ -1022,12 +1046,17 @@ function updateHud(dt, inp) {
 function updateAudio(inp) {
   if (!eng) return;
   const now = actx.currentTime;
-  const f = s.rpm / 60 * B.pulses;   // firing pulses per second
-  eng.o1.frequency.setTargetAtTime(f, now, 0.03);
-  eng.o2.frequency.setTargetAtTime(f * 0.5, now, 0.03);
-  eng.lp.frequency.setTargetAtTime((500 + inp.gas * 1600 + s.rpm * 0.05) * B.tone, now, 0.05);
+  const S = B.sound;
+  // one cycle = two crank turns; lumpy cams make the idle lope
+  const idle = Math.max(0, 1 - s.rpm / (B.redline * 0.35));
+  const f = s.rpm / 120 * (1 + S.lope * idle * (Math.random() - 0.5) * 2);
+  eng.o1.frequency.setTargetAtTime(Math.max(4, f), now, 0.025);
+  const rf = s.rpm / B.redline;
+  eng.lp.frequency.setTargetAtTime(S.lp + inp.gas * S.lpGas + s.rpm * S.lpRpm, now, 0.05);
   const run = s.stalled && state === 'riding' ? 0 : state === 'riding' ? 1 : state === 'crashed' ? Math.max(0, 1 - crashT * 2) : 0.4;
-  eng.gain.gain.setTargetAtTime((0.05 + inp.gas * 0.09) * run, now, 0.05);
+  const cut = s.cutT > 0 ? 0.35 : 1;                              // limiter / shift cut stutters it
+  eng.gain.gain.setTargetAtTime((0.06 + inp.gas * 0.08 + rf * 0.03) * S.gain * run * cut, now, 0.03);
+  eng.rg.gain.setTargetAtTime(S.rasp * (0.15 + inp.gas * 0.6 + rf * 0.4) * run * cut, now, 0.05);
   eng.ng.gain.setTargetAtTime(Math.min(0.25, s.v * s.v * 0.0001), now, 0.1);
 }
 

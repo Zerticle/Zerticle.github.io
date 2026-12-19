@@ -422,21 +422,27 @@ export const BIKES = {
     id: 'moto', name: 'Supermoto', blurb: 'Light single with wide bars. Pops up easily, twitchy on one wheel.',
     wheelbase: 1.48, wheelR: 0.31, build: buildMoto,
     hip: V(0, 0.98, -0.42), torso: V(0, 0.62, -0.14), look: -0.22,
-    gears: [9, 14.5, 21, 28, 36, 48], liftGear: 2, redline: 9500, pulses: 0.5, tone: 0.9,
+    gears: [9, 14.5, 21, 28, 36, 48], liftGear: 2, redline: 9500,
+    // big single: one hard bang every two turns of the crank, raspy and barky
+    sound: { fires: [[0, 1]], width: 0.03, tilt: 0.55, drive: 3.2, lp: 650, lpGas: 2600, lpRpm: 0.18, q: 2, rasp: 0.16, raspF: 1400, gain: 1.25, lope: 0.035 },
     phys: { balance: 72, gravity: 4.0, gravityTop: 3.1, maxAccel: 9.8, topSpeed: 50, rollTip: 2.8, drive: 0.5, popK: 3.05, gasLag: 0.14, topDamp: 0.7, inertia: 1.25, coastWin: 7 },
   },
   sport: {
     id: 'sport', name: 'Sport 600', blurb: 'Inline four on raised stunt bars. Harder to lift, steadier once it is up.',
     wheelbase: 1.40, wheelR: 0.31, build: buildSport,
     hip: V(0, 0.9, -0.3), torso: V(0, 0.6, -0.12), look: -0.24,
-    gears: [9.5, 14, 18.5, 24, 32, 70], liftGear: 3, redline: 15000, pulses: 2, tone: 1.4,
+    gears: [9.5, 14, 18.5, 24, 32, 70], liftGear: 3, redline: 15000,
+    // inline four: four even bangs per cycle, smooth and screaming up top
+    sound: { fires: [[0, 1], [0.25, 0.93], [0.5, 1], [0.75, 0.96]], width: 0.018, tilt: 0.35, drive: 1.6, lp: 1100, lpGas: 3800, lpRpm: 0.24, q: 5, rasp: 0.1, raspF: 3200, gain: 1.35, lope: 0.004 },
     phys: { balance: 76, gravity: 4.9, gravityTop: 2.7, maxAccel: 8.6, topSpeed: 72, rollTip: 2.2, drive: 0.52, popK: 2.65, topDamp: 0.9, inertia: 1.3, coastWin: 7, dumpFast: 1.3 },
   },
   cruiser: {
     id: 'cruiser', name: 'Cruiser', blurb: 'Heavy V-twin, long and low. Takes real effort to lift, slow and stable once it is up.',
     wheelbase: 1.63, wheelR: 0.33, build: buildCruiser,
     hip: V(0, 0.8, -0.3), torso: V(0, 0.64, -0.06), look: -0.2,
-    gears: [12.5, 20, 28, 38, 52], liftGear: 1, redline: 5200, pulses: 1, tone: 0.65,
+    gears: [12.5, 20, 28, 38, 52], liftGear: 1, redline: 5200,
+    // 45 degree V-twin: two bangs close together, then a gap (potato-potato)
+    sound: { fires: [[0, 1], [315 / 720, 0.7]], width: 0.032, tilt: 1.0, drive: 2.2, lp: 300, lpGas: 1000, lpRpm: 0.1, q: 1.2, rasp: 0.12, raspF: 700, gain: 1.1, lope: 0.045 },
     phys: { balance: 68, gravity: 4.2, gravityTop: 2.2, maxAccel: 8.2, topSpeed: 54, rollTip: 1.9, drive: 0.5, brakeDecel: 7, popK: 3.1,
       dropLine: 33, coastWin: 9, liftMax: 9.83, dumpFast: 0.15, inertia: 1.4, fallHeavy: 0.6, topDamp: 0.9, gasLag: 0.1 },
   },
