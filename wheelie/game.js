@@ -1014,7 +1014,8 @@ function step(dt, inp) {
   s.wheelSpin += dd / B.wheelR;
 
   // wheelie distance
-  if (s.up) { s.inWheelie = true; s.wheelie += dd; s.runTotal += dd; }
+  // it counts the whole time the front wheel is off the ground, from the pop to touchdown
+  if (s.th > 0.002) { s.inWheelie = true; s.wheelie += dd; s.runTotal += dd; }
   else if (s.inWheelie) endWheelie();
 }
 
