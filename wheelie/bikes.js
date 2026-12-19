@@ -438,8 +438,8 @@ export const BIKES = {
     gears: [9.5, 14, 18.5, 24, 33, 45.8], liftGear: 3, redline: 15000,
     // inline four: four even bangs per cycle, smooth and screaming up top
     // exhaust model (inline four: four even bangs into a 4-into-1, high whine on top)
-    exhaust: { fires: [[0, 1], [0.25, 0.95], [0.5, 1], [0.75, 0.97]], decay: 1.6, noise: 0.25, pipe: 1.9, fb: 0.5, damp: 0.55, muffler: 4600, raw: 0.34, mech: 0.022, whine: 0.08, whineMult: 8, lope: 0.005, gain: 1.0, cutLevel: 0.06 },
-    limiter: { rate: 3.0, cut: 0.022, period: 0.044, dip: 0.94 },
+    exhaust: { fires: [[0, 1], [0.25, 0.95], [0.5, 1], [0.75, 0.97]], decay: 1.6, noise: 0.25, pipe: 1.9, fb: 0.5, damp: 0.55, muffler: 4600, raw: 0.34, mech: 0.022, whine: 0.08, whineMult: 8, lope: 0.005, gain: 1.0, cutCrack: 1, dc: 0.975 },
+    limiter: { rate: 1.6, cut: 0.032, period: 0.066, dip: 0.96 },
     sound: { fires: [[0, 1], [0.25, 0.93], [0.5, 1], [0.75, 0.96]], width: 0.007, tilt: 0.3, drive: 1.8, lp: 1600, lpGas: 4000, lpRpm: 0.24, q: 5, rasp: 0.14, raspF: 3200, gain: 2.4, lope: 0.004 },
     phys: { balance: 76, gravity: 4.9, gravityTop: 2.7, maxAccel: 8.6, topSpeed: 72, rollTip: 2.2, vTop: 45.8, hiAccel: 2.6, drive: 0.52, popK: 2.65, topDamp: 0.9, inertia: 1.3, coastWin: 7, dumpFast: 1.3 },
   },

@@ -44,6 +44,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     // (a high-revving multi) keeps every bang and just ducks fast, so it stays a clean tone
     const soft = c.cutLevel != null, cutTo = cut > 0.5 ? (soft ? c.cutLevel : 1) : 1;
     const cgK = 1 - Math.exp(-1 / (sr * 0.0015));
+    const dcP = c.dc || 0.995;   // a higher cutoff stops the low thump when bangs drop out
     for (let i = 0; i < n; i++) {
       // smooth the controls so the sound never steps
       this.rpm += (tRpm - this.rpm) * 0.004;
@@ -65,7 +66,7 @@ class EngineProcessor extends AudioWorkletProcessor {
         // on the limiter it misfires: some bangs go missing, the rest crack
         if (!soft && cut > 0.5 && this.rand() > -0.8) continue;
         const load = 0.32 + 0.68 * this.gas;
-        this.e += c.fires[k][1] * load * (0.75 + 0.25 * rf) * (0.92 + 0.08 * this.rand()) * (cut > 0.5 && !soft ? 1.8 : 1);
+        this.e += c.fires[k][1] * load * (0.75 + 0.25 * rf) * (0.92 + 0.08 * this.rand()) * (cut > 0.5 && !soft ? (c.cutCrack != null ? c.cutCrack : 1.8) : 1);
       }
       // the bang: a thump with some hiss in it
       const exc = this.e * ((1 - c.noise) + c.noise * this.rand());
@@ -86,7 +87,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       v += (this.rand() - this.mk) * c.mech * (0.2 + rf);
       if (c.whine) { this.t += this.rpm / 60 * c.whineMult / sr; if (this.t > 1) this.t -= 1; v += Math.sin(2 * Math.PI * this.t) * c.whine * rf * rf; }
       // block DC (the bangs all push one way)
-      this.dcy = v - this.dcx + 0.995 * this.dcy; this.dcx = v;
+      this.dcy = v - this.dcx + dcP * this.dcy; this.dcx = v;
       this.cg += (cutTo - this.cg) * cgK;
       out[i] = this.dcy * c.gain * this.run * this.cg;
     }
