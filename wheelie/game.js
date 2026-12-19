@@ -93,7 +93,7 @@ scene.fog = new THREE.Fog(SKY, 70, 300);
 }
 
 const camera = new THREE.PerspectiveCamera(75, 1, 0.03, 900);
-scene.add(new THREE.HemisphereLight(0xffe4c4, 0x3c5a2a, 1.4));
+scene.add(new THREE.HemisphereLight(0xffe4c4, 0x55524c, 1.4));
 const sun = new THREE.DirectionalLight(0xffd2a0, 2.2);
 sun.position.set(-40, 60, -80);
 scene.add(sun);
@@ -139,139 +139,319 @@ function makeSkyTexture() {
   return t;
 }
 
-// Road: 10 m wide, one texture tile = 12 m
+// ---------------------------------------------------------------- industrial lot
+// Everything here repeats, so it can be slid along with you forever:
+// ground and walls snap to their own repeat, bay details live in groups that
+// snap to the bay pattern, and parked trucks and cars are recycled props.
 const ROAD_TILE = 12, ROAD_LEN = 720;
+const BAY = 4.2, BAYS = 4, TILE = BAY * BAYS;   // dock doors every 4.2 m, every 4th bay is a plain wall
+const WALL = 42, WALL_H = 10;                    // building face, metres from the middle of the aisle
+const STALL = 2.7, STALL_IN = 5.1, STALL_OUT = 10.4;
+const isBlank = m => ((m % BAYS) + BAYS) % BAYS === 3;
+
+// drive aisle: worn asphalt, faded centre dashes, white stall-end lines
 const roadTex = canvasTex(256, 512, (g, w, h) => {
-  g.fillStyle = '#3a3a3e'; g.fillRect(0, 0, w, h);
-  noise(g, w, h, 9000, ['#333337', '#45454a', '#2c2c30', '#4d4d52']);
-  g.fillStyle = '#e8e8e8';
-  g.fillRect(10, 0, 7, h); g.fillRect(w - 17, 0, 7, h);       // edge lines
-  g.fillStyle = '#f2c230';
-  g.fillRect(w / 2 - 4, 0, 8, h * 0.45);                       // dashed centre
+  g.fillStyle = '#3b3b3e'; g.fillRect(0, 0, w, h);
+  noise(g, w, h, 9000, ['#333336', '#46464a', '#2d2d30', '#4f4f53']);
+  g.strokeStyle = 'rgba(20,20,22,0.7)'; g.lineWidth = 2;          // sealed cracks
+  for (let i = 0; i < 5; i++) {
+    let x = Math.random() * w, y = Math.random() * h;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 6; k++) { x += (Math.random() - 0.5) * 50; y += Math.random() * 40; g.lineTo(x, y); }
+    g.stroke();
+  }
+  g.fillStyle = '#d9d9d6';
+  g.fillRect(6, 0, 6, h); g.fillRect(w - 12, 0, 6, h);
+  g.fillStyle = 'rgba(214,176,52,0.75)';
+  g.fillRect(w / 2 - 3, 0, 6, h * 0.35);
 }, 1, ROAD_LEN / ROAD_TILE);
 const road = new THREE.Mesh(
-  new THREE.PlaneGeometry(10, ROAD_LEN),
+  new THREE.PlaneGeometry(10.4, ROAD_LEN),
   new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.95 }));
 road.rotation.x = -Math.PI / 2;
 road.position.y = 0.01;
 scene.add(road);
 
-const GRASS_TILE = 20;
-const grassTex = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#5b8a3a'; g.fillRect(0, 0, w, h);
-  noise(g, w, h, 6000, ['#4e7d32', '#6a9a44', '#557f36', '#7aa450'], 3);
-}, 30, ROAD_LEN / GRASS_TILE);
-const grass = new THREE.Mesh(
-  new THREE.PlaneGeometry(GRASS_TILE * 30, ROAD_LEN),
-  new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
-grass.rotation.x = -Math.PI / 2;
-scene.add(grass);
+// the rest of the lot: lighter, patched asphalt with oil stains
+const LOT_TILE = 12;
+const lotTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#48484a'; g.fillRect(0, 0, w, h);
+  noise(g, w, h, 7000, ['#404043', '#545457', '#3a3a3d', '#5c5c5e'], 2);
+  for (let i = 0; i < 3; i++) {
+    const x = Math.random() * w, y = Math.random() * h, r = 10 + Math.random() * 22;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(18,18,20,0.55)'); gr.addColorStop(1, 'rgba(18,18,20,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  g.fillStyle = 'rgba(70,70,72,0.8)';
+  g.fillRect(Math.random() * w * 0.6, Math.random() * h * 0.6, 60 + Math.random() * 40, 40 + Math.random() * 30);
+}, 200 / LOT_TILE, ROAD_LEN / LOT_TILE);
+const lot = new THREE.Mesh(
+  new THREE.PlaneGeometry(200, ROAD_LEN),
+  new THREE.MeshStandardMaterial({ map: lotTex, roughness: 1 }));
+lot.rotation.x = -Math.PI / 2;
+scene.add(lot);
 
-// shoulders (gravel strip either side of the road)
-const gravelTex = canvasTex(64, 256, (g, w, h) => {
-  g.fillStyle = '#8a7a62'; g.fillRect(0, 0, w, h);
-  noise(g, w, h, 1500, ['#776a55', '#9b8b72', '#6c604c']);
-}, 1, ROAD_LEN / ROAD_TILE);
-const shoulders = [];
-for (const s of [-1, 1]) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, ROAD_LEN),
-    new THREE.MeshStandardMaterial({ map: gravelTex, roughness: 1 }));
-  m.rotation.x = -Math.PI / 2;
-  m.position.set(s * 5.8, 0.005, 0);
-  scene.add(m); shoulders.push(m);
+// warehouse walls: tilt-up concrete panels with a painted band and grime at the bottom
+const WALL_LEN = TILE * 44;
+const wallTex = canvasTex(256, 320, (g, w, h) => {
+  g.fillStyle = '#c4beb2'; g.fillRect(0, 0, w, h);
+  noise(g, w, h, 5000, ['#bab4a8', '#cdc7bb', '#b2ac9f'], 2);
+  const gr = g.createLinearGradient(0, h * 0.8, 0, h);
+  gr.addColorStop(0, 'rgba(90,84,74,0)'); gr.addColorStop(1, 'rgba(90,84,74,0.55)');
+  g.fillStyle = gr; g.fillRect(0, h * 0.8, w, h * 0.2);
+  g.fillStyle = '#9a958b'; g.fillRect(0, h * 0.88, w, h * 0.12);      // dock face below the doors
+  g.fillStyle = '#3f5f7a'; g.fillRect(0, h * 0.06, w, h * 0.035);      // painted band
+  g.fillStyle = '#8d877c';
+  g.fillRect(w * 0.25 - 1, 0, 2, h); g.fillRect(w * 0.75 - 1, 0, 2, h);   // panel joints, between the doors
+  g.fillRect(0, h * 0.5, w, 1);
+}, WALL_LEN / (BAY * 2), 1);
+const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.9 });
+const capMat = new THREE.MeshStandardMaterial({ color: 0x6f6c66, roughness: 0.8 });
+const walls = [];
+for (const side of [-1, 1]) {
+  const g = new THREE.Group();
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(WALL_LEN, WALL_H), wallMat);
+  face.rotation.y = -side * Math.PI / 2;
+  face.position.set(side * WALL, WALL_H / 2, 0);
+  g.add(face);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, WALL_LEN), capMat);
+  cap.position.set(side * (WALL + 0.1), WALL_H + 0.2, 0);
+  g.add(cap);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(60, 0.4, WALL_LEN), capMat);
+  roof.position.set(side * (WALL + 30), WALL_H - 0.3, 0);
+  g.add(roof);
+  scene.add(g); walls.push(g);
 }
 
-// distant mountains ride along with you, so they never get closer
-const mountains = new THREE.Group();
+// per-bay details, instanced so the whole row is a handful of draw calls
+const BAY_FROM = -10, BAY_TO = 82;   // bays from 42 m behind to 344 m ahead of the snap point
+const dummy = new THREE.Object3D();
+function instRow(geo, mat, side, want, place) {
+  const list = [];
+  for (let i = BAY_FROM; i < BAY_TO; i++) if (want(i)) list.push(i);
+  const im = new THREE.InstancedMesh(geo, mat, list.length);
+  list.forEach((i, n) => {
+    dummy.position.set(0, 0, -i * BAY); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+    place(dummy, side, i);
+    dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix);
+  });
+  return im;
+}
+const doorTex = canvasTex(64, 128, (g, w, h) => {
+  g.fillStyle = '#d4d6d6'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 8) { g.fillStyle = '#a9adae'; g.fillRect(0, y, w, 2); }
+  g.fillStyle = '#7d8284'; g.fillRect(w * 0.3, h * 0.42, w * 0.4, h * 0.08);   // vision panel
+});
+const DOOR_W = 2.8, DOOR_H = 3, DOCK_H = 1.2;
+const dockRows = [];
 {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x8a7aa0, flatShading: true, fog: false });
-  const snow = new THREE.MeshStandardMaterial({ color: 0xf4eef0, flatShading: true, fog: false });
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + Math.random() * 0.2;
-    const r = 520 + Math.random() * 120, hgt = 60 + Math.random() * 110;
-    const m = new THREE.Mesh(new THREE.ConeGeometry(70 + Math.random() * 60, hgt, 5), mat);
-    m.position.set(Math.sin(a) * r, hgt / 2 - 4, Math.cos(a) * r);
-    m.rotation.y = Math.random() * 3;
-    mountains.add(m);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(18, hgt * 0.22, 5), snow);
-    cap.position.copy(m.position); cap.position.y = hgt - 4 - hgt * 0.11 + 0.5;
-    cap.rotation.y = m.rotation.y;
-    mountains.add(cap);
+  const blackM = new THREE.MeshStandardMaterial({ color: 0x1c1c1d, roughness: 0.95 });
+  const doorM = new THREE.MeshStandardMaterial({ map: doorTex, roughness: 0.6, metalness: 0.2 });
+  const yellowM = new THREE.MeshStandardMaterial({ color: 0xe3b62e, roughness: 0.8 });
+  const metalM = new THREE.MeshStandardMaterial({ color: 0x8f9396, roughness: 0.5, metalness: 0.5 });
+  const lightM = new THREE.MeshStandardMaterial({ color: 0xfff3cf, emissive: 0xffdb8a, emissiveIntensity: 0.7 });
+  const manM = new THREE.MeshStandardMaterial({ color: 0x3f5f7a, roughness: 0.6 });
+  const door = i => !isBlank(i), blank = i => isBlank(i);
+  for (const side of [-1, 1]) {
+    const g = new THREE.Group();
+    const out = -side;   // direction from the wall towards the aisle
+    // dock shelter: a black frame the trailer backs into
+    g.add(instRow(new THREE.BoxGeometry(0.5, DOOR_H + 0.7, DOOR_W + 0.7), blackM, side, door,
+      (d, sd) => d.position.set(sd * WALL + out * 0.25, DOCK_H + DOOR_H / 2 + 0.1, d.position.z)));
+    // roll-up door, set into the shelter
+    g.add(instRow(new THREE.PlaneGeometry(DOOR_W, DOOR_H), doorM, side, door,
+      (d, sd) => { d.position.set(sd * WALL + out * 0.52, DOCK_H + DOOR_H / 2, d.position.z); d.rotation.y = -sd * Math.PI / 2; }));
+    // rubber bumpers either side of the dock plate
+    for (const dz of [-0.95, 0.95]) {
+      g.add(instRow(new THREE.BoxGeometry(0.16, 0.45, 0.28), blackM, side, door,
+        (d, sd) => d.position.set(sd * WALL + out * 0.08, DOCK_H - 0.15, d.position.z + dz)));
+    }
+    // dock light on a short arm
+    g.add(instRow(new THREE.BoxGeometry(0.35, 0.22, 0.3), lightM, side, door,
+      (d, sd) => d.position.set(sd * WALL + out * 0.5, DOCK_H + DOOR_H + 0.75, d.position.z + 1.75)));
+    // little steel canopy over each door
+    g.add(instRow(new THREE.BoxGeometry(1.1, 0.12, DOOR_W + 1.1), metalM, side, door,
+      (d, sd) => { d.position.set(sd * WALL + out * 0.55, DOCK_H + DOOR_H + 1.15, d.position.z); d.rotation.z = sd * 0.18; }));
+    // yellow guide lines on the apron
+    for (const dz of [-1.55, 1.55]) {
+      g.add(instRow(new THREE.BoxGeometry(17, 0.01, 0.12), yellowM, side, door,
+        (d, sd) => d.position.set(sd * (WALL - 8.5), 0.012, d.position.z + dz)));
+    }
+    // plain bays get a people door at ground level
+    g.add(instRow(new THREE.PlaneGeometry(1.0, 2.15), manM, side, blank,
+      (d, sd) => { d.position.set(sd * WALL + out * 0.02, 1.075, d.position.z); d.rotation.y = -sd * Math.PI / 2; }));
+    scene.add(g); dockRows.push(g);
   }
 }
-scene.add(mountains);
 
-// ---------------------------------------------------------------- roadside props (recycled)
+// parking stalls along the aisle: painted lines and concrete wheel stops
+const stallRows = [];
+{
+  const paint = new THREE.MeshStandardMaterial({ color: 0xdcdcd8, roughness: 0.8 });
+  const concrete = new THREE.MeshStandardMaterial({ color: 0xa5a29b, roughness: 0.95 });
+  for (const side of [-1, 1]) {
+    const g = new THREE.Group();
+    const n = 142, lines = new THREE.InstancedMesh(new THREE.BoxGeometry(STALL_OUT - STALL_IN, 0.01, 0.1), paint, n);
+    const stops = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.13, 1.8), concrete, n);
+    for (let k = 0; k < n; k++) {
+      const z = -(k - 16) * STALL;
+      dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+      dummy.position.set(side * (STALL_IN + STALL_OUT) / 2, 0.015, z); dummy.updateMatrix(); lines.setMatrixAt(k, dummy.matrix);
+      dummy.position.set(side * (STALL_OUT - 0.75), 0.065, z - STALL / 2); dummy.updateMatrix(); stops.setMatrixAt(k, dummy.matrix);
+    }
+    g.add(lines, stops);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.01, n * STALL), paint);
+    back.position.set(side * STALL_OUT, 0.015, -(n / 2 - 16) * STALL);
+    g.add(back);
+    scene.add(g); stallRows.push(g);
+  }
+}
+
+// ---------------------------------------------------------------- recycled props: trucks, cars, lights
 const SPAN = 320;  // props live from 20 m behind you to 300 m ahead
 const props = [];
-const treeMats = [0x2f6b2f, 0x3d7a34, 0x4b8a3c, 0x2a5d36].map(c =>
-  new THREE.MeshStandardMaterial({ color: c, flatShading: true }));
-const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f });
-function makeTree() {
-  const g = new THREE.Group();
-  const s = 0.8 + Math.random() * 1.2;
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.6), trunkMat);
-  trunk.position.y = 0.8; g.add(trunk);
-  const mat = treeMats[(Math.random() * treeMats.length) | 0];
-  for (let i = 0; i < 3; i++) {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(1.5 - i * 0.35, 2.2, 7), mat);
-    c.position.y = 2 + i * 1.1; g.add(c);
-  }
-  g.scale.setScalar(s);
-  return g;
-}
-const poleMat = new THREE.MeshStandardMaterial({ color: 0x9a9aa0, metalness: 0.6, roughness: 0.4 });
-function makeLamp(side) {
-  const g = new THREE.Group();
-  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 6.5), poleMat);
-  p.position.y = 3.25; g.add(p);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.08), poleMat);
-  arm.position.set(-side * 0.75, 6.4, 0); g.add(arm);
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.25),
-    new THREE.MeshStandardMaterial({ color: 0xfff1c0, emissive: 0xffd27a, emissiveIntensity: 0.6 }));
-  lamp.position.set(-side * 1.5, 6.32, 0); g.add(lamp);
-  return g;
-}
-const houseCols = [0xd9cbb0, 0xc77d5a, 0xe8e2d0, 0x9fb7c9, 0xd6a65b];
-function makeHouse() {
-  const g = new THREE.Group();
-  const w = 5 + Math.random() * 4, d = 5 + Math.random() * 3, h = 3 + Math.random() * 3;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ color: houseCols[(Math.random() * 5) | 0] }));
-  body.position.y = h / 2; g.add(body);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.4, 4),
-    new THREE.MeshStandardMaterial({ color: 0x8c3b2e, flatShading: true }));
-  roof.position.y = h + 1.2; roof.rotation.y = Math.PI / 4; g.add(roof);
-  return g;
-}
 function addProp(obj, spacing, place) {
   const p = { obj, spacing, place };
   props.push(p);
   scene.add(obj);
   return p;
 }
-for (let i = 0; i < 70; i++) {
-  addProp(makeTree(), SPAN, (o) => {
+// put a prop on a free slot of a repeating grid near where it already is
+function claimSlot(o, list, step, offset, ok = () => true) {
+  let m = Math.round((-o.position.z - offset) / step);
+  for (let tries = 0; tries < 40; tries++, m++) {
+    if (!ok(m)) continue;
+    const z = -(m * step + offset);
+    if (!list.some(q => q !== o && q.userData.side === o.userData.side && Math.abs(q.position.z - z) < 0.1)) {
+      o.position.z = z; return;
+    }
+  }
+  o.position.z = -(m * step + offset);
+}
+const box = (w, h, d, mat, x, y, z) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); return m;
+};
+const tyreM = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.9 });
+const steelM = new THREE.MeshStandardMaterial({ color: 0x2b2c2e, roughness: 0.7, metalness: 0.4 });
+const chromeM = new THREE.MeshStandardMaterial({ color: 0xd8dadc, roughness: 0.2, metalness: 1 });
+const glassM = new THREE.MeshStandardMaterial({ color: 0x1d2530, roughness: 0.15, metalness: 0.6 });
+function axle(len, r, x, y) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 18), tyreM);
+  m.rotation.x = Math.PI / 2; m.position.set(x, y, 0); return m;
+}
+const ribTex = canvasTex(256, 64, (g, w, h) => {
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 10) { g.fillStyle = '#c9cacb'; g.fillRect(x, 0, 2, h); }
+  g.fillStyle = '#b4b5b6'; g.fillRect(0, 0, w, 3); g.fillRect(0, h - 4, w, 4);
+});
+const trailerCols = [0xf2f2ef, 0xf2f2ef, 0xe6e8ea, 0xdcdedf, 0xf4f1e6, 0x8a2f2a, 0x2f4a6b, 0x6a6e72];
+const cabCols = [0xb8231e, 0xf2f2ef, 0x1f2f4f, 0x232323, 0x2f6a3a, 0xd99a1e, 0x6d7780];
+// a 53 ft box trailer, its back doors at x = 0 and its nose towards -x, with an optional tractor
+function makeTrailer() {
+  const g = new THREE.Group();
+  const col = trailerCols[(Math.random() * trailerCols.length) | 0];
+  const plain = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, metalness: 0.2 });
+  const ribbed = new THREE.MeshStandardMaterial({ color: col, map: ribTex, roughness: 0.55, metalness: 0.2 });
+  const L = 16.1, W = 2.6, H = 4.0, floor = DOCK_H + 0.05;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(L, H, W), [plain, plain, plain, plain, ribbed, ribbed]);
+  body.position.set(-L / 2 - 0.15, floor + H / 2, 0); g.add(body);
+  g.add(box(L - 0.6, 0.35, 1.0, steelM, -L / 2, floor - 0.2, 0));                 // frame rails
+  g.add(box(0.1, 0.12, 2.4, steelM, -0.35, 0.55, 0));                             // under-ride bar
+  g.add(axle(2.45, 0.5, -1.9, 0.5), axle(2.45, 0.5, -3.2, 0.5));                  // tandems
+  for (const z of [-0.85, 0.85]) g.add(box(0.14, 0.95, 0.14, steelM, -L + 3.6, 0.55, z));   // landing gear
+  const reefer = box(0.5, 1.7, 2.2, new THREE.MeshStandardMaterial({ color: 0xc9ccce, roughness: 0.5 }), -L - 0.4, floor + H - 1.0, 0);
+  g.add(reefer);
+  // tractor
+  const cab = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: cabCols[(Math.random() * cabCols.length) | 0], roughness: 0.35, metalness: 0.4 });
+  const x0 = -L + 1.1;                                     // kingpin
+  cab.add(box(6.8, 0.35, 1.0, steelM, x0 - 2.6, 0.95, 0));
+  cab.add(box(2.4, 2.6, 2.45, paint, x0 - 3.9, 2.55, 0));                              // sleeper cab
+  cab.add(box(2.0, 1.25, 2.25, paint, x0 - 6.0, 1.75, 0));                             // hood
+  cab.add(box(0.25, 0.4, 2.45, chromeM, x0 - 7.05, 0.95, 0));                          // bumper
+  cab.add(box(0.06, 0.9, 1.8, chromeM, x0 - 7.0, 1.7, 0));                             // grille
+  const ws = box(0.05, 0.9, 2.2, glassM, x0 - 5.1, 3.15, 0); ws.rotation.z = -0.25; cab.add(ws);
+  for (const z of [-1.0, 1.0]) {
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 10), chromeM);
+    st.position.set(x0 - 2.55, 3.0, z); cab.add(st);
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 1.3, 14), chromeM);
+    tank.rotation.z = Math.PI / 2; tank.position.set(x0 - 3.8, 0.75, z * 1.05); cab.add(tank);
+  }
+  cab.add(axle(2.45, 0.52, x0 - 6.1, 0.52), axle(2.45, 0.52, x0 + 0.1, 0.52), axle(2.45, 0.52, x0 - 1.2, 0.52));
+  g.add(cab);
+  g.userData = { cab, reefer };
+  return g;
+}
+const trailers = [];
+for (let i = 0; i < 40; i++) {
+  const t = makeTrailer();
+  trailers.push(t);
+  addProp(t, SPAN, (o) => {
     const side = Math.random() < 0.5 ? -1 : 1;
-    o.position.x = side * (9 + Math.random() * 45);
+    o.userData.side = side;
+    o.position.x = side * (WALL - 0.55);
+    o.rotation.y = side < 0 ? Math.PI : 0;
+    o.userData.cab.visible = Math.random() < 0.3;
+    o.userData.reefer.visible = Math.random() < 0.25;
+    claimSlot(o, trailers, BAY, 0, m => !isBlank(m));
   });
 }
-for (let i = 0; i < 8; i++) {
-  addProp(makeHouse(), SPAN, (o) => {
+// parked cars, nose in to the stalls
+const carCols = [0xe9e9e6, 0xb9bcbf, 0x2a2b2d, 0x7d8186, 0x9c1f1d, 0x1f3e6e, 0x4a5a3a, 0xc9b48a];
+function makeCar() {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: carCols[(Math.random() * carCols.length) | 0], roughness: 0.3, metalness: 0.5 });
+  const truck = Math.random() < 0.3;
+  const L = truck ? 5.4 : 4.5;
+  g.add(box(L, 0.7, 1.82, paint, 0, 0.62, 0));
+  if (truck) {
+    g.add(box(2.0, 0.78, 1.72, glassM, 0.75, 1.36, 0));
+    g.add(box(2.0, 0.06, 1.74, paint, 0.75, 1.76, 0));
+    g.add(box(2.2, 0.35, 1.82, paint, -1.6, 1.1, 0));
+  } else {
+    g.add(box(2.4, 0.62, 1.66, glassM, -0.15, 1.27, 0));
+    g.add(box(2.1, 0.06, 1.68, paint, -0.2, 1.6, 0));
+  }
+  g.add(axle(1.86, 0.34, L / 2 - 0.95, 0.34), axle(1.86, 0.34, -L / 2 + 0.95, 0.34));
+  g.userData.L = L;
+  return g;
+}
+const cars = [];
+for (let i = 0; i < 34; i++) {
+  const c = makeCar();
+  cars.push(c);
+  addProp(c, SPAN, (o) => {
     const side = Math.random() < 0.5 ? -1 : 1;
-    o.position.x = side * (16 + Math.random() * 30);
-    o.rotation.y = Math.random() * Math.PI;
+    o.userData.side = side;
+    o.position.x = side * (STALL_OUT - 0.55 - o.userData.L / 2 - Math.random() * 0.25);
+    o.rotation.y = (Math.random() < 0.8 ? 0 : Math.PI) + (side < 0 ? Math.PI : 0) + (Math.random() - 0.5) * 0.06;
+    claimSlot(o, cars, STALL, -STALL / 2);
   });
 }
-// lamps alternate sides every 40 m
+// lot lights: tall poles on concrete bases, two heads, alternating sides every 40 m
+const poleMat = new THREE.MeshStandardMaterial({ color: 0x8e9196, metalness: 0.6, roughness: 0.4 });
+function makeLamp(side) {
+  const g = new THREE.Group();
+  g.add(box(0.6, 0.7, 0.6, new THREE.MeshStandardMaterial({ color: 0xa8a49c, roughness: 0.95 }), 0, 0.35, 0));
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 10), poleMat);
+  p.position.y = 5.5; g.add(p);
+  const head = new THREE.MeshStandardMaterial({ color: 0xfff1c0, emissive: 0xffd27a, emissiveIntensity: 0.6 });
+  for (const d of [-1, 1]) {
+    g.add(box(1.2, 0.08, 0.08, poleMat, d * 0.6, 10.4, 0));
+    g.add(box(0.7, 0.16, 0.45, head, d * 1.3, 10.35, 0));
+  }
+  return g;
+}
 const lamps = [];
 for (let i = 0; i < 8; i++) {
   const side = i % 2 ? 1 : -1;
   const l = makeLamp(side);
-  l.position.set(side * 7, 0, -i * 40);
+  l.position.set(side * (STALL_OUT + 0.9), 0, -i * 40);
   scene.add(l); lamps.push(l);
 }
-// distance signs every 100 m
+// distance signs every 100 m, at the ends of the stalls
 const signs = [];
 for (let i = 0; i < 4; i++) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128;
@@ -284,7 +464,7 @@ for (let i = 0; i < 4; i++) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2), poleMat);
     post.position.set(s, 1.1, -0.02); g.add(post);
   }
-  g.position.x = 7.4; g.rotation.y = -0.25;
+  g.position.x = STALL_OUT + 0.9; g.rotation.y = -0.25;
   scene.add(g);
   signs.push({ g, c, tex, at: -1 });
 }
@@ -295,19 +475,6 @@ function drawSign(s, metres) {
   g.fillStyle = '#fff'; g.font = 'bold 64px sans-serif'; g.textAlign = 'center';
   g.textBaseline = 'middle'; g.fillText(metres + ' m', 128, 68);
   s.tex.needsUpdate = true; s.at = metres;
-}
-
-// speed bumps
-const bumpTex = canvasTex(256, 16, (g, w, h) => {
-  for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#111' : '#f2c230'; g.fillRect(i * 16, 0, 16, h); }
-});
-const bumps = [];
-for (let i = 0; i < 4; i++) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(10, 0.09, 0.45),
-    new THREE.MeshStandardMaterial({ map: bumpTex }));
-  m.position.y = 0.045;
-  scene.add(m);
-  bumps.push({ m, d: 0, front: false, rear: false });
 }
 
 // ---------------------------------------------------------------- the bike
@@ -561,7 +728,7 @@ function freshState() {
     fk: 0, fkv: 0,               // fork compression and its rate
     gasA: 0, offT: 1, fkSnap: 0, prevGas: 0, lastPop: -1,
     lever: 0, leverPrev: 0, inT: 1, dumpRpm: 0, dumpHead: 1, stalled: false, cutT: 0,
-    crash: null, nextBump: 160,
+    crash: null,
     wheelSpin: 0,
   };
 }
@@ -571,7 +738,6 @@ function startRun() {
   s = freshState();
   state = 'riding';
   crashT = 0;
-  for (const b of bumps) { b.d = -1000; b.front = b.rear = true; }
   for (const sg of signs) sg.at = -1;
   for (const p of props) { p.obj.position.z = -(Math.random() * SPAN - 20); p.place(p.obj); }
   document.getElementById('title').classList.add('hidden');
@@ -687,7 +853,7 @@ function step(dt, inp) {
   if (inGear && lever < 0.1 && wheelRpm >= B.redline * 0.995 && !greenUp) s.onLimit = true;
   if (!inGear || lever >= 0.1 || wheelRpm < B.redline * 0.96 || greenUp) s.onLimit = false;   // cut holds till revs fall back
   // in gear the limiter cuts in quick bursts (the bounce you hear)
-  if (s.onLimit) { s.limPh = ((s.limPh || 0) + dt) % 0.066; if (s.limPh < 0.033) s.cutT = Math.max(s.cutT, dt * 2); s.limiter = 0.4; }
+  if (s.onLimit) { s.limPh = ((s.limPh || 0) + dt) % B.limiter.period; if (s.limPh < B.limiter.period / 2) s.cutT = Math.max(s.cutT, dt * 2); s.limiter = 0.4; }
   s.limiter = Math.max(0, (s.limiter || 0) - dt);
   s.gasA = s.up ? s.gasA + (inp.gas - s.gasA) * Math.min(1, dt / T.gasLag) : inp.gas;
   const gasE = s.stalled || s.cutT > 0 || s.rpm >= B.redline ? 0 : s.gasA;   // rev limiter / shift cut
@@ -721,8 +887,8 @@ function step(dt, inp) {
     // catching about fifteen times a second
     s.revCut = Math.max(0, (s.revCut || 0) - dt);
     if (inp.gas > 0.9 && c < 0.15 && !s.stalled && s.rpm > B.redline * 0.93) {
-      s.rpm += (s.revCut > 0 ? -1.6 : 1.6) * B.redline * dt;
-      if (s.rpm >= B.redline) { s.rpm = B.redline; s.revCut = 0.032; }
+      s.rpm += (s.revCut > 0 ? -1 : 1) * B.limiter.rate * B.redline * dt;
+      if (s.rpm >= B.redline) { s.rpm = B.redline; s.revCut = B.limiter.cut; }
     }
     driveA = c * Math.max(-1, Math.min(1, slip / 700)) * gearPower * 1.25 * torque(s.rpm / B.redline);
     if (s.rpm < 550 && c > 0.3) { if (manual) stall(); else s.rpm = 550; }
@@ -842,26 +1008,6 @@ function step(dt, inp) {
   // wheelie distance
   if (s.up) { s.inWheelie = true; s.wheelie += dd; s.runTotal += dd; }
   else if (s.inWheelie) endWheelie();
-
-  // speed bumps
-  if (s.dist + 300 > s.nextBump) {
-    const b = bumps.find(b => b.d < s.dist - 10);
-    if (b) { b.d = s.nextBump; b.front = b.rear = false; }
-    s.nextBump += 110 + Math.random() * 160;
-  }
-  const frontD = s.dist + B.wheelbase * Math.cos(s.th);
-  for (const b of bumps) {
-    if (!b.front && frontD >= b.d) {
-      b.front = true;
-      if (s.th < 0.12) { s.om += Math.min(1, 0.6 + s.v * 0.03); shake = Math.max(shake, 0.5); thud(0.3); }
-    }
-    if (!b.rear && s.dist >= b.d) {
-      b.rear = true;
-      s.om += (Math.random() * 2.2 - 0.8) * (0.5 + s.v / 40) * (s.up ? 1 : 0.4);
-      s.pom += (Math.random() - 0.5) * 0.9;
-      shake = Math.max(shake, 0.6); thud(0.35);
-    }
-  }
 }
 
 // ---------------------------------------------------------------- per-frame visuals
@@ -903,9 +1049,11 @@ function updateWorld(dt) {
   const z = -s.dist;
   // ground tiles snap to their own repeat so the pattern stays put
   road.position.z = Math.round(z / ROAD_TILE) * ROAD_TILE - ROAD_LEN / 2 + 60;
-  for (const sh of shoulders) sh.position.z = road.position.z;
-  grass.position.z = Math.round(z / GRASS_TILE) * GRASS_TILE - ROAD_LEN / 2 + 60;
-  mountains.position.set(s.x, 0, z);
+  lot.position.z = Math.round(z / LOT_TILE) * LOT_TILE - ROAD_LEN / 2 + 60;
+  const wz = Math.round(z / TILE) * TILE;
+  for (const w of walls) w.position.z = wz - 16 * TILE;
+  for (const r of dockRows) r.position.z = wz;
+  for (const r of stallRows) r.position.z = Math.round(z / STALL) * STALL;
 
   for (const p of props) {
     if (p.obj.position.z > z + 20) { p.obj.position.z -= p.spacing; p.place(p.obj); }
@@ -922,7 +1070,6 @@ function updateWorld(dt) {
     }
   }
   for (const sg of signs) { sg.g.position.z = -sg.at; sg.g.visible = sg.at > 0; }
-  for (const b of bumps) b.m.position.z = -b.d;
 
   // bike pose
   yawG.position.set(s.x, 0, z);
@@ -1079,7 +1226,7 @@ function updateAudio(inp) {
   if (eng.node) {                                    // exhaust model
     const P = eng.node.parameters;
     const bouncing = s.revCut > 0 || (s.onLimit && s.cutT > 0);
-    P.get('rpm').setTargetAtTime(s.stalled ? 0 : s.rpm * (s.onLimit && s.cutT > 0 ? 0.96 : 1), now, 0.008);
+    P.get('rpm').setTargetAtTime(s.stalled ? 0 : s.rpm * (s.onLimit && s.cutT > 0 ? B.limiter.dip : 1), now, 0.008);
     P.get('gas').setTargetAtTime(inp.gas, now, 0.02);
     P.get('cut').setValueAtTime(bouncing ? 1 : 0, now);
     P.get('run').setTargetAtTime(run, now, 0.05);
