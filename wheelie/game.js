@@ -458,13 +458,22 @@ function readInput(dt) {
 let actx = null, eng = null, muted = store.get('wheelie.muted') === '1';
 function audioWake() {
   if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  // iPhone: on silent, web audio is muted unless the page plays as media.
+  // Ask for the playback session, and keep a silent media loop running.
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  try { const keep = new Audio('data:audio/wav;base64,UklGRvQHAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YdAHAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='); keep.loop = true; keep.volume = 0.01; keep.setAttribute('playsinline', ''); keep.play().catch(() => {}); } catch (e) {}
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     const master = actx.createGain(); master.gain.value = muted ? 0 : 0.35; master.connect(actx.destination);
     // engine: one oscillator whose waveform is this bike's firing pattern over a
     // full four-stroke cycle (two crank turns), roughed up by a waveshaper and
     // shaped by an exhaust-like lowpass
-    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.connect(master);
+    // squeeze the engine so it can be loud on a phone speaker without clipping;
+    // the deepest rumble only eats headroom there, so trim it
+    const comp = actx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 8; comp.ratio.value = 6; comp.attack.value = 0.004; comp.release.value = 0.12;
+    const makeup = actx.createGain(); makeup.gain.value = 1.8; comp.connect(makeup); makeup.connect(master);
+    const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70; hp.Q.value = 0.7; hp.connect(comp);
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.connect(hp);
     const gain = actx.createGain(); gain.gain.value = 0; gain.connect(lp);
     const shaper = actx.createWaveShaper(); shaper.oversample = '2x'; shaper.connect(gain);
     const o1 = actx.createOscillator(); o1.connect(shaper); o1.start();
@@ -484,12 +493,12 @@ function audioWake() {
     ns.connect(nf); nf.connect(ng); ng.connect(master); ns.start();
     eng = { master, lp, gain, shaper, o1, rf, rg, ng };
     engineVoice();
-  } catch (e) { actx = null; }
+  } catch (e) { console.warn('audio failed', e); actx = null; eng = null; }
 }
 // build this bike's engine voice: its firing pattern as a waveform, plus how hard it's driven
 function engineVoice() {
   if (!eng) return;
-  const S = B.sound, N = 96, re = new Float32Array(N), im = new Float32Array(N);
+  const S = B.sound, N = 256, re = new Float32Array(N), im = new Float32Array(N);
   for (let n = 1; n < N; n++) {
     const env = Math.exp(-((Math.PI * n * S.width) ** 2)) * n ** -S.tilt;   // each bang is a short pulse
     for (const [ph, a] of S.fires) { re[n] += a * env * Math.cos(2 * Math.PI * n * ph); im[n] -= a * env * Math.sin(2 * Math.PI * n * ph); }
@@ -1055,7 +1064,7 @@ function updateAudio(inp) {
   eng.lp.frequency.setTargetAtTime(S.lp + inp.gas * S.lpGas + s.rpm * S.lpRpm, now, 0.05);
   const run = s.stalled && state === 'riding' ? 0 : state === 'riding' ? 1 : state === 'crashed' ? Math.max(0, 1 - crashT * 2) : 0.4;
   const cut = s.cutT > 0 ? 0.35 : 1;                              // limiter / shift cut stutters it
-  eng.gain.gain.setTargetAtTime((0.06 + inp.gas * 0.08 + rf * 0.03) * S.gain * run * cut, now, 0.03);
+  eng.gain.gain.setTargetAtTime((0.06 + inp.gas * 0.08 + rf * 0.03) * S.gain * 3.5 * run * cut, now, 0.03);
   eng.rg.gain.setTargetAtTime(S.rasp * (0.15 + inp.gas * 0.6 + rf * 0.4) * run * cut, now, 0.05);
   eng.ng.gain.setTargetAtTime(Math.min(0.25, s.v * s.v * 0.0001), now, 0.1);
 }
@@ -1063,7 +1072,7 @@ function updateAudio(inp) {
 // ---------------------------------------------------------------- loop
 let last = performance.now(), acc = 0;
 // handle for automated testing / tinkering in the console
-const api = { get state() { return state; }, get s() { return s; }, get B() { return B; }, T, startRun, setBike, setGearbox, step, frozen: false, shift(d) { shiftReq = d; } };
+const api = { get audio() { return { ctx: actx && actx.state, eng: !!eng, muted, gain: eng && eng.gain.gain.value, freq: eng && eng.o1.frequency.value }; }, get state() { return state; }, get s() { return s; }, get B() { return B; }, T, startRun, setBike, setGearbox, step, frozen: false, shift(d) { shiftReq = d; } };
 const FIXED = 1 / 120;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
