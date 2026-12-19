@@ -43,7 +43,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     // limiter style: rough ones drop random bangs and crack the rest; a soft one
     // (a high-revving multi) keeps every bang and just ducks fast, so it stays a clean tone
     const soft = c.cutLevel != null, cutTo = cut > 0.5 ? (soft ? c.cutLevel : 1) : 1;
-    const cgK = 1 - Math.exp(-1 / (sr * 0.003));
+    const cgK = 1 - Math.exp(-1 / (sr * 0.0015));
     for (let i = 0; i < n; i++) {
       // smooth the controls so the sound never steps
       this.rpm += (tRpm - this.rpm) * 0.004;
