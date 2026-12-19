@@ -16,13 +16,14 @@
 
 <div id="hud" class="hidden">
   <div id="cur" class="panel">
-    <div class="label">WHEELIE</div>
-    <div class="big"><span id="curDist">0.0</span><small class="u"> m</small></div>
+    <div class="label">SCORE</div>
+    <div class="big"><span id="score">0</span></div>
+    <div class="label small">WHEELIE <span id="curDist">0</span><span class="u"> ft</span> <span id="redBonus">+REDLINE</span></div>
   </div>
   <div id="best" class="panel">
-    <div class="label">BEST</div>
-    <div class="mid"><span id="bestDist">0.0</span><small class="u"> m</small></div>
-    <div class="label">THIS RUN <span id="runDist">0</span><span class="u"> m</span></div>
+    <div class="label">BEST SCORE</div>
+    <div class="mid"><span id="bestScore">0</span></div>
+    <div class="label small">LONGEST WHEELIE <span id="bestDist">0</span><span class="u"> ft</span></div>
   </div>
   <canvas id="gauge" width="260" height="150"></canvas>
   <div id="msg"></div>
@@ -44,7 +45,8 @@
   </div>
   <p class="tip">Pop it under 30 mph (48 km/h): the faster you go the tighter the timing. A throttle pop only works in 1st under 10 mph; past that it takes a clutch-up. Supermoto lifts in 1st–2nd, Sport 600 in 1st–3rd, Cruiser in 1st only and under 22 mph.
   Or pull the clutch, rev it and dump it.<br>
-  Keep the needle in the <span class="green">green</span>. Just past 12 o'clock is the <span class="orange">orange</span> coasting window: it floats there with no gas or brake, but sinks back if you slow down too much, unless you give it gas. Past the orange is the red: only the rear brake brings it back, or it loops. Redline drops the bike when you're low, under the green; in the green it can only hit redline with the clutch in, and dumping it there loops it.</p>
+  Keep the needle in the <span class="green">green</span>. Just past 12 o'clock is the <span class="orange">orange</span> coasting window: it floats there with no gas or brake, but sinks back if you slow down too much, unless you give it gas. Past the orange is the red: only the rear brake brings it back, or it loops. Redline drops the bike when you're low, under the green; in the green it can only hit redline with the clutch in, and dumping it there loops it.<br>
+  Score: 1 point per foot wheelied, plus 50 a second for holding it on redline in the orange.</p>
   <button id="gbBtn" class="gb">Gearbox</button>
   <button id="startBtn">RIDE</button>
   <p class="hint">Enter / Ⓐ · G switches gearbox</p>

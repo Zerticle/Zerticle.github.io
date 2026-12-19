@@ -21,6 +21,10 @@ html, body {
 .mid { font-size: 30px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .big small, .mid small { font-size: .45em; opacity: .7; }
 #cur.live .big { color: #7dff9a; }
+.label.small { font-size: 11px; margin-top: 4px; }
+#redBonus { display: none; color: #ff9a3c; font-weight: 800; }
+#cur.red #redBonus { display: inline; }
+#cur.red .big { color: #ff9a3c; }
 #gauge {   /* bottom-right, so the bike's own dash stays visible */
   position: absolute; right: 12px; bottom: 12px;
   width: 260px; height: 150px;

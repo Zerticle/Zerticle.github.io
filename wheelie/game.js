@@ -505,6 +505,7 @@ function setBike(id) {
     coastWin: (B.phys.coastWin || 5) * Math.PI / 180,
   });
   best = parseFloat(store.get('wheelie.best.' + B.id) || (B.id === 'moto' ? store.get('wheelie.best') : null) || '0');
+  bestScore = parseFloat(store.get('wheelie.score.' + B.id) || '0');
   engineVoice();                  // each bike sounds like its own engine
   document.querySelectorAll('.bikePick').forEach(b => b.classList.toggle('on', b.dataset.bike === B.id));
 }
@@ -716,7 +717,8 @@ function thud(strength) {
 // ---------------------------------------------------------------- game state
 let state = 'title';
 let s;   // physics state
-let best = 0;
+let best = 0, bestScore = 0;
+const RED_PTS = 50;   // points a second for holding redline in the orange window
 let shake = 0, crashT = 0, msgT = 0;
 function freshState() {
   return {
@@ -724,7 +726,7 @@ function freshState() {
     th: 0, om: 0,             // pitch (rad), pitch rate
     ph: 0, pom: 0,            // roll (rad, + = right), roll rate
     distub: 0,                // wandering sideways disturbance
-    wheelie: 0, runTotal: 0, runBest: 0, inWheelie: false,
+    wheelie: 0, runTotal: 0, runBest: 0, inWheelie: false, redPts: 0, onRed: false,
     gear: manual ? -1 : 0, rpm: 1100, accel: 0,
     up: false, dropping: false,  // wheelie established / front coming down
     fk: 0, fkv: 0,               // fork compression and its rate
@@ -754,7 +756,17 @@ function flash(text, secs) {
   m.textContent = text; m.classList.add('show'); msgT = secs;
 }
 
+// score: one point per foot wheelied, plus RED_PTS a second while the
+// engine is on redline with the bike up in the orange coasting window
+const runScore = () => Math.floor(s.runTotal * 3.281 + s.redPts);
+function saveScore() {
+  const sc = runScore();
+  if (sc > bestScore) { bestScore = sc; store.set('wheelie.score.' + B.id, String(sc)); return true; }
+  return false;
+}
+
 function endWheelie() {
+  saveScore();
   if (s.wheelie > 3) {
     if (s.wheelie > s.runBest) s.runBest = s.wheelie;
     if (s.wheelie > best) {
@@ -782,12 +794,13 @@ function crash(why) {
     ? 'Went past 12 o\'clock with no rear brake. Cover the brake and tap it to bring the nose back.'
     : why === 'side' ? 'Tipped over sideways: shift your weight against the lean.'
     : 'Ran out of road.';
+  const prevBest = bestScore, sc = runScore(), newBest = saveScore() && sc > prevBest;
   const rec = s.runBest >= best && s.runBest > 0, u = distUnit();
   document.getElementById('overStats').innerHTML =
-    `Last wheelie <b>${fmtDist(w)} ${u}</b><br>` +
-    `Longest this run <b>${fmtDist(s.runBest)} ${u}</b> ${rec ? '<span class="rec">NEW RECORD!</span>' : ''}<br>` +
-    `Total wheelie distance ${fmtDist(s.runTotal, 0)} ${u} · rode ${fmtDist(s.dist, 0)} ${u}<br>` +
-    `${B.name} best ${fmtDist(best)} ${u}`;
+    `Score <b>${sc}</b> ${newBest ? '<span class="rec">NEW BEST!</span>' : ''}<br>` +
+    `${Math.floor(s.runTotal * 3.281)} for feet wheelied + ${Math.floor(s.redPts)} redline in the orange<br>` +
+    `Last wheelie <b>${fmtDist(w)} ${u}</b> · longest this run <b>${fmtDist(s.runBest)} ${u}</b> ${rec ? '<span class="rec">NEW RECORD!</span>' : ''}<br>` +
+    `${B.name} best score ${bestScore} · longest wheelie ${fmtDist(best)} ${u}`;
 }
 
 // ---------------------------------------------------------------- physics
@@ -1020,6 +1033,9 @@ function step(dt, inp) {
   // it counts the whole time the front wheel is off the ground, from the pop to touchdown
   if (s.th > 0.002) { s.inWheelie = true; s.wheelie += dd; s.runTotal += dd; }
   else if (s.inWheelie) endWheelie();
+  s.onRed = s.up && s.th >= T.balance && s.th <= T.balance + T.coastWin && !s.stalled &&
+    (s.freeRed || s.limiter > 0 || s.rpm >= B.redline * 0.95);
+  if (s.onRed) s.redPts += RED_PTS * dt;
 }
 
 // ---------------------------------------------------------------- per-frame visuals
@@ -1164,11 +1180,14 @@ function updateWorld(dt) {
 
 function updateHud(dt, inp) {
   const cur = document.getElementById('cur');
-  document.getElementById('curDist').textContent = fmtDist(s.wheelie);
+  const sc = runScore();
+  document.getElementById('score').textContent = sc;
+  document.getElementById('curDist').textContent = fmtDist(s.wheelie, 0);
   document.querySelectorAll('.u').forEach(e => e.textContent = ' ' + distUnit());
   cur.classList.toggle('live', s.inWheelie);
-  document.getElementById('bestDist').textContent = fmtDist(Math.max(best, s.wheelie));
-  document.getElementById('runDist').textContent = fmtDist(s.runTotal, 0);
+  cur.classList.toggle('red', s.onRed);
+  document.getElementById('bestScore').textContent = Math.max(bestScore, sc);
+  document.getElementById('bestDist').textContent = fmtDist(Math.max(best, s.wheelie), 0);
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) document.getElementById('msg').classList.remove('show'); }
 
   // angle gauge: flat on the left, this bike's balance point at 12 o'clock,
