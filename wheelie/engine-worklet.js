@@ -21,7 +21,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.ph = 0; this.e = 0; this.jit = 1; this.t = 0;
     this.rpm = 1100; this.gas = 0; this.run = 0;
     this.buf = new Float32Array(8192); this.w = 0; this.lpLoop = 0;
-    this.m1 = 0; this.m2 = 0; this.dcx = 0; this.dcy = 0; this.mk = 0;
+    this.m1 = 0; this.m2 = 0; this.dcx = 0; this.dcy = 0; this.mk = 0; this.cg = 1;
     this.seed = 22222;
     this.cfg = null;
     if (opts && opts.processorOptions && opts.processorOptions.cfg) this.setCfg(opts.processorOptions.cfg);
@@ -40,6 +40,10 @@ class EngineProcessor extends AudioWorkletProcessor {
     const decay = Math.exp(-1 / (sr * c.decay / 1000));
     const D = Math.min(this.buf.length - 1, Math.max(1, Math.round(sr * c.pipe / 1000)));
     const mask = this.buf.length - 1;
+    // limiter style: rough ones drop random bangs and crack the rest; a soft one
+    // (a high-revving multi) keeps every bang and just ducks fast, so it stays a clean tone
+    const soft = c.cutLevel != null, cutTo = cut > 0.5 ? (soft ? c.cutLevel : 1) : 1;
+    const cgK = 1 - Math.exp(-1 / (sr * 0.003));
     for (let i = 0; i < n; i++) {
       // smooth the controls so the sound never steps
       this.rpm += (tRpm - this.rpm) * 0.004;
@@ -59,9 +63,9 @@ class EngineProcessor extends AudioWorkletProcessor {
         const crossed = prev <= this.ph ? (prev < f && this.ph >= f) : (prev < f || this.ph >= f);
         if (!crossed) continue;
         // on the limiter it misfires: some bangs go missing, the rest crack
-        if (cut > 0.5 && this.rand() > -0.8) continue;
+        if (!soft && cut > 0.5 && this.rand() > -0.8) continue;
         const load = 0.32 + 0.68 * this.gas;
-        this.e += c.fires[k][1] * load * (0.75 + 0.25 * rf) * (0.92 + 0.08 * this.rand()) * (cut > 0.5 ? 1.8 : 1);
+        this.e += c.fires[k][1] * load * (0.75 + 0.25 * rf) * (0.92 + 0.08 * this.rand()) * (cut > 0.5 && !soft ? 1.8 : 1);
       }
       // the bang: a thump with some hiss in it
       const exc = this.e * ((1 - c.noise) + c.noise * this.rand());
@@ -83,7 +87,8 @@ class EngineProcessor extends AudioWorkletProcessor {
       if (c.whine) { this.t += this.rpm / 60 * c.whineMult / sr; if (this.t > 1) this.t -= 1; v += Math.sin(2 * Math.PI * this.t) * c.whine * rf * rf; }
       // block DC (the bangs all push one way)
       this.dcy = v - this.dcx + 0.995 * this.dcy; this.dcx = v;
-      out[i] = this.dcy * c.gain * this.run;
+      this.cg += (cutTo - this.cg) * cgK;
+      out[i] = this.dcy * c.gain * this.run * this.cg;
     }
     return true;
   }
