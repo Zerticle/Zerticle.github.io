@@ -51,6 +51,8 @@ const T = {
   coastV: 4.0,                   // m/s (9 mph): slower than this in the window and it sinks back
   overPull: 0.6,                 // past the coasting window it always tips over unless braked
   greenW: 12 * Math.PI / 180,    // the green balance zone below 12 o'clock
+  coastVLo: 5.4,                 // m/s (12 mph): same for the bottom half of the window
+  coastPullLo: 0.7,
   coastPull: 0.4,                // how gently it sinks
 };
 const T0 = { ...T };
@@ -678,12 +680,15 @@ function step(dt, inp) {
   // in the coasting window just past 12 o'clock the bike floats: rolling off
   // doesn't tip the nose and engine braking only bleeds speed off gently
   const coasting = s.up && s.th >= T.balance && s.th <= T.balance + T.coastWin;
-  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= 0.15;
+  // the top half of the window floats a long time; the bottom half bleeds
+  // speed and sinks back sooner
+  const coastHi = coasting && s.th >= T.balance + T.coastWin / 2;
+  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= coastHi ? 0.15 : 0.35;
   // on the back wheel the rear brake mostly brings the nose down; it only
   // scrubs off a little speed, so a catch doesn't kill the wheelie
   const brakeA = inp.brake * T.brakeDecel * (s.v > 0.3 ? 1 : 0) * (s.up ? 0.35 : 1);
   const brakeP = inp.brake * T.brakeDecel * (s.v > 0.3 || up ? 1 : 0);   // nose-down moment, even rolling slowly
-  const drag = (0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0)) * (coasting ? 0.5 : 1) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);   // floating in the window it rolls on
+  const drag = (0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0)) * (coastHi ? 0.5 : 1) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);   // floating in the window it rolls on
   s.accel = driveA - brakeA - drag;
   // in the green the drive holds the nose up instead of adding speed past ~97% revs
   const speedA = greenUp && inGear && lever < 0.1 && wheelRpm >= B.redline * 0.97 ? Math.min(0, driveA) : driveA;
@@ -750,7 +755,7 @@ function step(dt, inp) {
     const nearDrop = Math.max(0, 1 - (s.th - T.dropLine) / T.dropNear);
     const dropP = T.dropPull * nearDrop * Math.max(0, Math.min(1, (s.v - 3) / 10));
     // coasting too slow in the window, it sinks back down unless you give it gas
-    const sink = coasting ? T.coastPull * Math.max(0, 1 - s.v / T.coastV) * Math.max(0, 1 - inp.gas / 0.25) : 0;
+    const sink = coasting ? (coastHi ? T.coastPull : T.coastPullLo) * Math.max(0, 1 - s.v / (coastHi ? T.coastV : T.coastVLo)) * Math.max(0, 1 - inp.gas / 0.25) : 0;
     if (s.th > top) {
       // past the coasting window: only the rear brake brings it back. Rolling
       // off or running out of speed won't; leave it and it loops.
