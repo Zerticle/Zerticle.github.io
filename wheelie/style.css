@@ -22,6 +22,16 @@ html, body {
 .big small, .mid small { font-size: .45em; opacity: .7; }
 #cur.live .big { color: #7dff9a; }
 .label.small { font-size: 11px; margin-top: 4px; }
+/* score boxes: kept compact so they don't cover the view */
+#cur, #best { top: 10px; padding: 5px 10px; border-radius: 8px; }
+#cur .label, #best .label { font-size: 9px; letter-spacing: .14em; }
+#cur .label.small, #best .label.small { font-size: 8px; margin-top: 2px; }
+#cur .big { font-size: 30px; }
+#best .mid { font-size: 22px; }
+@media (max-width: 600px) {
+  #cur .big { font-size: 24px; } #best .mid { font-size: 18px; }
+  #cur .label, #best .label { font-size: 8px; } #cur .label.small, #best .label.small { font-size: 7px; }
+}
 #redBonus { display: none; color: #ff9a3c; font-weight: 800; }
 #cur.red #redBonus { display: inline; }
 #cur.red .big { color: #ff9a3c; }

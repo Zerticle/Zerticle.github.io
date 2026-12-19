@@ -153,20 +153,20 @@ const isBlank = m => ((m % BAYS) + BAYS) % BAYS === 3;
 
 // drive aisle: worn asphalt, faded centre dashes, white stall-end lines
 const roadTex = canvasTex(256, 512, (g, w, h) => {
-  g.fillStyle = '#3b3b3e'; g.fillRect(0, 0, w, h);
-  noise(g, w, h, 9000, ['#333336', '#46464a', '#2d2d30', '#4f4f53']);
-  g.strokeStyle = 'rgba(20,20,22,0.7)'; g.lineWidth = 2;          // sealed cracks
-  for (let i = 0; i < 5; i++) {
-    let x = Math.random() * w, y = Math.random() * h;
-    g.beginPath(); g.moveTo(x, y);
-    for (let k = 0; k < 6; k++) { x += (Math.random() - 0.5) * 50; y += Math.random() * 40; g.lineTo(x, y); }
-    g.stroke();
+  // poured concrete: pale grey, fine speckle, saw-cut joints every 3 m
+  g.fillStyle = '#a3a19b'; g.fillRect(0, 0, w, h);
+  noise(g, w, h, 9000, ['#9a9892', '#adaba5', '#94928c', '#b3b1ab']);
+  for (let i = 0; i < 4; i++) {          // faint tyre and water stains
+    const x = Math.random() * w, y = Math.random() * h, r = 20 + Math.random() * 40;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(80,78,72,0.18)'); gr.addColorStop(1, 'rgba(80,78,72,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  g.fillStyle = '#d9d9d6';
-  g.fillRect(6, 0, 6, h); g.fillRect(w - 12, 0, 6, h);
-  g.fillStyle = 'rgba(214,176,52,0.75)';
-  g.fillRect(w / 2 - 3, 0, 6, h * 0.35);
-}, 1, ROAD_LEN / ROAD_TILE);
+  g.fillStyle = 'rgba(70,68,64,0.55)';
+  for (let y = 0; y < h; y += h / 4) g.fillRect(0, y, w, 2);   // cross joints
+  g.fillRect(w / 2 - 1, 0, 2, h);                                // centre joint
+  g.fillStyle = '#e4e3df';
+  g.fillRect(6, 0, 6, h); g.fillRect(w - 12, 0, 6, h);}, 1, ROAD_LEN / ROAD_TILE);
 const road = new THREE.Mesh(
   new THREE.PlaneGeometry(10.4, ROAD_LEN),
   new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.95 }));
@@ -250,7 +250,6 @@ const dockRows = [];
 {
   const blackM = new THREE.MeshStandardMaterial({ color: 0x1c1c1d, roughness: 0.95 });
   const doorM = new THREE.MeshStandardMaterial({ map: doorTex, roughness: 0.6, metalness: 0.2 });
-  const yellowM = new THREE.MeshStandardMaterial({ color: 0xe3b62e, roughness: 0.8 });
   const metalM = new THREE.MeshStandardMaterial({ color: 0x8f9396, roughness: 0.5, metalness: 0.5 });
   const lightM = new THREE.MeshStandardMaterial({ color: 0xfff3cf, emissive: 0xffdb8a, emissiveIntensity: 0.7 });
   const manM = new THREE.MeshStandardMaterial({ color: 0x3f5f7a, roughness: 0.6 });
@@ -275,11 +274,6 @@ const dockRows = [];
     // little steel canopy over each door
     g.add(instRow(new THREE.BoxGeometry(1.1, 0.12, DOOR_W + 1.1), metalM, side, door,
       (d, sd) => { d.position.set(sd * WALL + out * 0.55, DOCK_H + DOOR_H + 1.15, d.position.z); d.rotation.z = sd * 0.18; }));
-    // yellow guide lines on the apron
-    for (const dz of [-1.55, 1.55]) {
-      g.add(instRow(new THREE.BoxGeometry(17, 0.01, 0.12), yellowM, side, door,
-        (d, sd) => d.position.set(sd * (WALL - 8.5), 0.012, d.position.z + dz)));
-    }
     // plain bays get a people door at ground level
     g.add(instRow(new THREE.PlaneGeometry(1.0, 2.15), manM, side, blank,
       (d, sd) => { d.position.set(sd * WALL + out * 0.02, 1.075, d.position.z); d.rotation.y = -sd * Math.PI / 2; }));
