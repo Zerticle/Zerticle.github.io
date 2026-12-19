@@ -26,7 +26,9 @@ const T = {
   inertia: 1,                    // heavier bikes answer slower, both up and down
   gasLag: 0.04,                  // s: how softly the engine answers the throttle on the back wheel
   maxAccel: 9.5,                 // m/s² at standstill, fades toward top speed
-  topSpeed: 46,                  // m/s
+  topSpeed: 46,                  // m/s: where the low-speed pull (what pops it up) fades out
+  vTop: 40,                      // m/s: real top speed, hit on the limiter in top gear
+  hiAccel: 2.2,                  // m/s²: how hard it still pulls at 30 mph, fading to vTop
   brakeDecel: 8,
   rollTip: 2.6,                  // sideways instability while on one wheel
   rollWeight: 3.6,               // how much shifting your weight helps
@@ -909,7 +911,13 @@ function step(dt, inp) {
   s.accel = driveA - brakeA - drag;
   // in the green the drive holds the nose up instead of adding speed past ~97% revs
   const speedA = greenUp && inGear && lever < 0.1 && wheelRpm >= B.redline * 0.97 ? Math.min(0, driveA) : driveA;
-  s.v = held ? 0 : Math.max(0, s.v + (speedA * T.speedGain - brakeA - drag) * dt);
+  // past 30 mph the wheelie model is done with lifting; this just carries the
+  // bike on up to its real top speed (the top gear's limiter caps it)
+  let net = speedA * T.speedGain - drag;
+  const V0 = 13.41;
+  if (s.v > V0 && inGear && lever < 0.1 && speedA > 0 && gasE > 0)
+    net = Math.max(net, T.hiAccel * gasE * Math.max(0, 1 - (s.v - V0) / (T.vTop + 4 - V0)));
+  s.v = held ? 0 : Math.max(0, s.v + (net - brakeA) * dt);
   // clutch in, free revving into redline: dump it now and it goes over
   s.freeRed = lever > 0.5 && s.rpm >= B.redline * 0.95;
   // engine braking (throttle shut, or the limiter cutting) pulls the nose down a bit

@@ -422,38 +422,38 @@ export const BIKES = {
     id: 'moto', name: 'Supermoto', blurb: 'Light single with wide bars. Pops up easily, twitchy on one wheel.',
     wheelbase: 1.48, wheelR: 0.31, build: buildMoto,
     hip: V(0, 0.98, -0.42), torso: V(0, 0.62, -0.14), look: -0.22,
-    gears: [9, 14.5, 21, 28, 36, 48], liftGear: 2, redline: 9500,
+    gears: [9, 14.5, 21, 28, 34, 41.2], liftGear: 2, redline: 9500,
     // big single: one hard bang every two turns of the crank, raspy and barky
     // exhaust model (big single: one bang per two turns through a short pipe and muffler)
     exhaust: { fires: [[0, 1]], decay: 3.5, noise: 0.2, pipe: 3.8, fb: 0.45, damp: 0.4, muffler: 950, raw: 0.06, mech: 0.01, whine: 0, whineMult: 0, lope: 0.04, gain: 2.8 },
     // rev limiter: rate (redlines/s the revs fall and climb), cut (s the spark is off), period (s per in-gear bounce), dip (pitch while cut)
     limiter: { rate: 1.6, cut: 0.032, period: 0.066, dip: 0.96 },
     sound: { fires: [[0, 1]], width: 0.009, tilt: 0.3, drive: 3.6, lp: 1500, lpGas: 3000, lpRpm: 0.2, q: 2, rasp: 0.22, raspF: 1600, gain: 2.6, lope: 0.035 },
-    phys: { balance: 72, gravity: 4.0, gravityTop: 3.1, maxAccel: 9.8, topSpeed: 50, rollTip: 2.8, drive: 0.5, popK: 3.05, gasLag: 0.14, topDamp: 0.7, inertia: 1.25, coastWin: 7 },
+    phys: { balance: 72, gravity: 4.0, gravityTop: 3.1, maxAccel: 9.8, topSpeed: 50, rollTip: 2.8, vTop: 41.2, hiAccel: 2.3, drive: 0.5, popK: 3.05, gasLag: 0.14, topDamp: 0.7, inertia: 1.25, coastWin: 7 },
   },
   sport: {
     id: 'sport', name: 'Sport 600', blurb: 'Inline four on raised stunt bars. Harder to lift, steadier once it is up.',
     wheelbase: 1.40, wheelR: 0.31, build: buildSport,
     hip: V(0, 0.9, -0.3), torso: V(0, 0.6, -0.12), look: -0.24,
-    gears: [9.5, 14, 18.5, 24, 32, 70], liftGear: 3, redline: 15000,
+    gears: [9.5, 14, 18.5, 24, 33, 45.8], liftGear: 3, redline: 15000,
     // inline four: four even bangs per cycle, smooth and screaming up top
     // exhaust model (inline four: four even bangs into a 4-into-1, high whine on top)
     exhaust: { fires: [[0, 1], [0.25, 0.95], [0.5, 1], [0.75, 0.97]], decay: 1.6, noise: 0.25, pipe: 1.9, fb: 0.5, damp: 0.55, muffler: 4600, raw: 0.34, mech: 0.022, whine: 0.08, whineMult: 8, lope: 0.005, gain: 1.0, cutLevel: 0.06 },
     limiter: { rate: 3.0, cut: 0.022, period: 0.044, dip: 0.94 },
     sound: { fires: [[0, 1], [0.25, 0.93], [0.5, 1], [0.75, 0.96]], width: 0.007, tilt: 0.3, drive: 1.8, lp: 1600, lpGas: 4000, lpRpm: 0.24, q: 5, rasp: 0.14, raspF: 3200, gain: 2.4, lope: 0.004 },
-    phys: { balance: 76, gravity: 4.9, gravityTop: 2.7, maxAccel: 8.6, topSpeed: 72, rollTip: 2.2, drive: 0.52, popK: 2.65, topDamp: 0.9, inertia: 1.3, coastWin: 7, dumpFast: 1.3 },
+    phys: { balance: 76, gravity: 4.9, gravityTop: 2.7, maxAccel: 8.6, topSpeed: 72, rollTip: 2.2, vTop: 45.8, hiAccel: 2.6, drive: 0.52, popK: 2.65, topDamp: 0.9, inertia: 1.3, coastWin: 7, dumpFast: 1.3 },
   },
   cruiser: {
     id: 'cruiser', name: 'Cruiser', blurb: 'Heavy V-twin, long and low. Takes real effort to lift, slow and stable once it is up.',
     wheelbase: 1.63, wheelR: 0.33, build: buildCruiser,
     hip: V(0, 0.8, -0.3), torso: V(0, 0.64, -0.06), look: -0.2,
-    gears: [12.5, 20, 28, 38, 52], liftGear: 1, redline: 5200,
+    gears: [12.5, 20, 26, 31, 36.7], liftGear: 1, redline: 5200,
     // 45 degree V-twin: two bangs close together, then a gap (potato-potato)
     // exhaust model (45 degree V-twin: two bangs close together then a gap, long baffled pipes)
     exhaust: { fires: [[0, 1], [0.4375, 0.9]], decay: 6, noise: 0.3, pipe: 6.5, fb: 0.6, damp: 0.35, muffler: 900, raw: 0.2, mech: 0.008, whine: 0, whineMult: 0, lope: 0.05, gain: 3.0 },
     limiter: { rate: 1.0, cut: 0.06, period: 0.12, dip: 0.92 },
     sound: { fires: [[0, 1], [315 / 720, 0.7]], width: 0.011, tilt: 0.5, drive: 2.8, lp: 1200, lpGas: 1400, lpRpm: 0.15, q: 1.5, rasp: 0.2, raspF: 900, gain: 2.6, lope: 0.045 },
-    phys: { balance: 68, gravity: 4.2, gravityTop: 2.2, maxAccel: 8.2, topSpeed: 54, rollTip: 1.9, drive: 0.5, brakeDecel: 7, popK: 3.1,
+    phys: { balance: 68, gravity: 4.2, gravityTop: 2.2, maxAccel: 8.2, topSpeed: 54, rollTip: 1.9, vTop: 36.7, hiAccel: 2.0, drive: 0.5, brakeDecel: 7, popK: 3.1,
       dropLine: 33, coastWin: 9, liftMax: 9.83, dumpFast: 0.15, inertia: 1.4, fallHeavy: 0.6, topDamp: 0.9, gasLag: 0.1 },
   },
 };
