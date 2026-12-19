@@ -424,8 +424,8 @@ export const BIKES = {
     hip: V(0, 0.98, -0.42), torso: V(0, 0.62, -0.14), look: -0.22,
     gears: [9, 14.5, 21, 28, 36, 48], liftGear: 2, redline: 9500,
     // big single: one hard bang every two turns of the crank, raspy and barky
-    // exhaust model (big single: one bang per two turns down a short, loud pipe)
-    exhaust: { fires: [[0, 1]], decay: 3.5, noise: 0.35, pipe: 3.8, fb: 0.55, damp: 0.5, muffler: 1800, raw: 0.25, mech: 0.01, whine: 0, whineMult: 0, lope: 0.04, gain: 2.8 },
+    // exhaust model (big single: one bang per two turns through a short pipe and muffler)
+    exhaust: { fires: [[0, 1]], decay: 3.5, noise: 0.2, pipe: 3.8, fb: 0.45, damp: 0.4, muffler: 950, raw: 0.06, mech: 0.01, whine: 0, whineMult: 0, lope: 0.04, gain: 2.8 },
     sound: { fires: [[0, 1]], width: 0.009, tilt: 0.3, drive: 3.6, lp: 1500, lpGas: 3000, lpRpm: 0.2, q: 2, rasp: 0.22, raspF: 1600, gain: 2.6, lope: 0.035 },
     phys: { balance: 72, gravity: 4.0, gravityTop: 3.1, maxAccel: 9.8, topSpeed: 50, rollTip: 2.8, drive: 0.5, popK: 3.05, gasLag: 0.14, topDamp: 0.7, inertia: 1.25, coastWin: 7 },
   },

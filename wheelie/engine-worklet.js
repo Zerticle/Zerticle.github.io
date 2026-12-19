@@ -59,9 +59,9 @@ class EngineProcessor extends AudioWorkletProcessor {
         const crossed = prev <= this.ph ? (prev < f && this.ph >= f) : (prev < f || this.ph >= f);
         if (!crossed) continue;
         // on the limiter it misfires: some bangs go missing, the rest crack
-        if (cut > 0.5 && this.rand() > -0.3) continue;
+        if (cut > 0.5 && this.rand() > -0.8) continue;
         const load = 0.32 + 0.68 * this.gas;
-        this.e += c.fires[k][1] * load * (0.75 + 0.25 * rf) * (0.92 + 0.08 * this.rand()) * (cut > 0.5 ? 1.3 : 1);
+        this.e += c.fires[k][1] * load * (0.75 + 0.25 * rf) * (0.92 + 0.08 * this.rand()) * (cut > 0.5 ? 1.8 : 1);
       }
       // the bang: a thump with some hiss in it
       const exc = this.e * ((1 - c.noise) + c.noise * this.rand());

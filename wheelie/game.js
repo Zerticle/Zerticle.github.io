@@ -686,7 +686,8 @@ function step(dt, inp) {
   const greenUp = s.up && s.th >= T.balance - T.greenW;
   if (inGear && lever < 0.1 && wheelRpm >= B.redline * 0.995 && !greenUp) s.onLimit = true;
   if (!inGear || lever >= 0.1 || wheelRpm < B.redline * 0.96 || greenUp) s.onLimit = false;   // cut holds till revs fall back
-  if (s.onLimit) { s.cutT = Math.max(s.cutT, dt * 2); s.limiter = 0.4; }
+  // in gear the limiter cuts in quick bursts (the bounce you hear)
+  if (s.onLimit) { s.limPh = ((s.limPh || 0) + dt) % 0.066; if (s.limPh < 0.033) s.cutT = Math.max(s.cutT, dt * 2); s.limiter = 0.4; }
   s.limiter = Math.max(0, (s.limiter || 0) - dt);
   s.gasA = s.up ? s.gasA + (inp.gas - s.gasA) * Math.min(1, dt / T.gasLag) : inp.gas;
   const gasE = s.stalled || s.cutT > 0 || s.rpm >= B.redline ? 0 : s.gasA;   // rev limiter / shift cut
@@ -716,6 +717,13 @@ function step(dt, inp) {
     // revs build quicker when they're already up (rolling), so a clutch-up at speed has time to flare
     const riseK = 2.2 + 3 * Math.min(1, wheelRpm / B.redline);
     s.rpm += ((free - s.rpm) * (free > s.rpm ? riseK : 2) - c * 14 * slip) * dt;
+    // pinned with no load on it: it bounces off the limiter, cutting and
+    // catching about fifteen times a second
+    s.revCut = Math.max(0, (s.revCut || 0) - dt);
+    if (inp.gas > 0.9 && c < 0.15 && !s.stalled && s.rpm > B.redline * 0.93) {
+      s.rpm += (s.revCut > 0 ? -1.6 : 1.6) * B.redline * dt;
+      if (s.rpm >= B.redline) { s.rpm = B.redline; s.revCut = 0.032; }
+    }
     driveA = c * Math.max(-1, Math.min(1, slip / 700)) * gearPower * 1.25 * torque(s.rpm / B.redline);
     if (s.rpm < 550 && c > 0.3) { if (manual) stall(); else s.rpm = 550; }
   }
@@ -1070,9 +1078,10 @@ function updateAudio(inp) {
   eng.ng.gain.setTargetAtTime(Math.min(0.25, s.v * s.v * 0.0001), now, 0.1);
   if (eng.node) {                                    // exhaust model
     const P = eng.node.parameters;
-    P.get('rpm').setTargetAtTime(s.stalled ? 0 : s.rpm, now, 0.02);
+    const bouncing = s.revCut > 0 || (s.onLimit && s.cutT > 0);
+    P.get('rpm').setTargetAtTime(s.stalled ? 0 : s.rpm * (s.onLimit && s.cutT > 0 ? 0.96 : 1), now, 0.008);
     P.get('gas').setTargetAtTime(inp.gas, now, 0.02);
-    P.get('cut').setValueAtTime(s.cutT > 0 ? 1 : 0, now);
+    P.get('cut').setValueAtTime(bouncing ? 1 : 0, now);
     P.get('run').setTargetAtTime(run, now, 0.05);
     eng.gain.gain.setTargetAtTime(0, now, 0.05); eng.rg.gain.setTargetAtTime(0, now, 0.05);
     return;
