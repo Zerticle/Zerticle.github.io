@@ -758,7 +758,7 @@ function flash(text, secs) {
 
 // score: one point per foot wheelied, plus RED_PTS a second while the
 // engine is on redline with the bike up in the orange coasting window
-const runScore = () => Math.floor(s.runTotal * 3.281 + s.redPts);
+const runScore = () => Math.round(s.runTotal * 3.281) + Math.floor(s.redPts);
 function saveScore() {
   const sc = runScore();
   if (sc > bestScore) { bestScore = sc; store.set('wheelie.score.' + B.id, String(sc)); return true; }
@@ -781,7 +781,7 @@ function endWheelie() {
 
 function crash(why) {
   if (s.crash) return;
-  const w = s.wheelie;
+  const prevBest = bestScore;
   endWheelie();
   s.crash = why;
   state = 'crashed';
@@ -794,13 +794,12 @@ function crash(why) {
     ? 'Went past 12 o\'clock with no rear brake. Cover the brake and tap it to bring the nose back.'
     : why === 'side' ? 'Tipped over sideways: shift your weight against the lean.'
     : 'Ran out of road.';
-  const prevBest = bestScore, sc = runScore(), newBest = saveScore() && sc > prevBest;
+  saveScore();
+  const sc = runScore(), newBest = sc > prevBest;
   const rec = s.runBest >= best && s.runBest > 0, u = distUnit();
   document.getElementById('overStats').innerHTML =
     `Score <b>${sc}</b> ${newBest ? '<span class="rec">NEW BEST!</span>' : ''}<br>` +
-    `${Math.floor(s.runTotal * 3.281)} for feet wheelied + ${Math.floor(s.redPts)} redline in the orange<br>` +
-    `Last wheelie <b>${fmtDist(w)} ${u}</b> · longest this run <b>${fmtDist(s.runBest)} ${u}</b> ${rec ? '<span class="rec">NEW RECORD!</span>' : ''}<br>` +
-    `${B.name} best score ${bestScore} · longest wheelie ${fmtDist(best)} ${u}`;
+    `Longest wheelie <b>${fmtDist(s.runBest)} ${u}</b> ${rec ? '<span class="rec">NEW RECORD!</span>' : ''}`;
 }
 
 // ---------------------------------------------------------------- physics
