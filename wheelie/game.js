@@ -28,7 +28,8 @@ const T = {
   maxAccel: 9.5,                 // m/s² at standstill, fades toward top speed
   topSpeed: 46,                  // m/s: where the low-speed pull (what pops it up) fades out
   vTop: 40,                      // m/s: real top speed, hit on the limiter in top gear
-  hiAccel: 2.2,                  // m/s²: how hard it still pulls at 30 mph, fading to vTop
+  hiAccel: 2.2,
+  groundAccel: 2.6,              // speed gain multiplier with both wheels on the ground                  // m/s²: how hard it still pulls at 30 mph, fading to vTop
   brakeDecel: 8,
   rollTip: 2.6,                  // sideways instability while on one wheel
   rollWeight: 3.6,               // how much shifting your weight helps
@@ -922,10 +923,16 @@ function step(dt, inp) {
   const speedA = greenUp && inGear && lever < 0.1 && wheelRpm >= B.redline * 0.97 ? Math.min(0, driveA) : driveA;
   // past 30 mph the wheelie model is done with lifting; this just carries the
   // bike on up to its real top speed (the top gear's limiter caps it)
-  let net = speedA * T.speedGain - drag;
+  // with both wheels down the drive goes into speed much harder; on the back
+  // wheel (and in pitch) nothing changes
+  // it builds in over a second after the clutch is out and the front is down,
+  // so a clutch-up or pop is never sped away before it can lift
+  s.gripT = s.th <= 0.002 && !s.up && lever < 0.1 ? (s.gripT || 0) + dt : 0;
+  const grip = 1 + (T.groundAccel - 1) * Math.max(0, Math.min(1, (s.gripT - 0.5) / 0.6));
+  let net = (speedA > 0 ? speedA * grip : speedA) * T.speedGain - drag;
   const V0 = 13.41;
   if (s.v > V0 && inGear && lever < 0.1 && speedA > 0 && gasE > 0)
-    net = Math.max(net, T.hiAccel * gasE * Math.max(0, 1 - (s.v - V0) / (T.vTop + 4 - V0)));
+    net = Math.max(net, grip * T.hiAccel * gasE * Math.max(0, 1 - (s.v - V0) / (T.vTop + 4 - V0)));
   s.v = held ? 0 : Math.max(0, s.v + (net - brakeA) * dt);
   // clutch in, free revving into redline: dump it now and it goes over
   s.freeRed = lever > 0.5 && s.rpm >= B.redline * 0.95;
