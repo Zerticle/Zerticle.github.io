@@ -465,6 +465,7 @@ function audioWake() {
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     const master = actx.createGain(); master.gain.value = muted ? 0 : 0.35; master.connect(actx.destination);
+    const meter = actx.createAnalyser(); meter.fftSize = 2048; master.connect(meter);   // for checking the sound level
     // engine: one oscillator whose waveform is this bike's firing pattern over a
     // full four-stroke cycle (two crank turns), roughed up by a waveshaper and
     // shaped by an exhaust-like lowpass
@@ -491,13 +492,22 @@ function audioWake() {
     const nf = actx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 600; nf.Q.value = 0.6;
     const ng = actx.createGain(); ng.gain.value = 0;
     ns.connect(nf); nf.connect(ng); ng.connect(master); ns.start();
-    eng = { master, lp, gain, shaper, o1, rf, rg, ng };
+    eng = { master, meter, hp, lp, gain, shaper, o1, rf, rg, ng, node: null };
     engineVoice();
+    // the realistic engine runs in an audio worklet; until it loads (or if the
+    // browser can't), the simpler oscillator engine above plays instead
+    if (actx.audioWorklet && window.AudioWorkletNode) {
+      actx.audioWorklet.addModule(new URL('./engine-worklet.js', import.meta.url)).then(() => {
+        const node = new AudioWorkletNode(actx, 'engine', { outputChannelCount: [1], processorOptions: { cfg: { ...B.exhaust, redline: B.redline } } });
+        node.connect(hp); eng.node = node;
+      }).catch((e) => console.warn('engine worklet failed', e));
+    }
   } catch (e) { console.warn('audio failed', e); actx = null; eng = null; }
 }
 // build this bike's engine voice: its firing pattern as a waveform, plus how hard it's driven
 function engineVoice() {
   if (!eng) return;
+  if (eng.node) eng.node.port.postMessage({ cfg: { ...B.exhaust, redline: B.redline } });
   const S = B.sound, N = 256, re = new Float32Array(N), im = new Float32Array(N);
   for (let n = 1; n < N; n++) {
     const env = Math.exp(-((Math.PI * n * S.width) ** 2)) * n ** -S.tilt;   // each bang is a short pulse
@@ -1056,23 +1066,32 @@ function updateAudio(inp) {
   if (!eng) return;
   const now = actx.currentTime;
   const S = B.sound;
+  const run = s.stalled && state === 'riding' ? 0 : state === 'riding' ? 1 : state === 'crashed' ? Math.max(0, 1 - crashT * 2) : 0.4;
+  eng.ng.gain.setTargetAtTime(Math.min(0.25, s.v * s.v * 0.0001), now, 0.1);
+  if (eng.node) {                                    // exhaust model
+    const P = eng.node.parameters;
+    P.get('rpm').setTargetAtTime(s.stalled ? 0 : s.rpm, now, 0.02);
+    P.get('gas').setTargetAtTime(inp.gas, now, 0.02);
+    P.get('cut').setValueAtTime(s.cutT > 0 ? 1 : 0, now);
+    P.get('run').setTargetAtTime(run, now, 0.05);
+    eng.gain.gain.setTargetAtTime(0, now, 0.05); eng.rg.gain.setTargetAtTime(0, now, 0.05);
+    return;
+  }
   // one cycle = two crank turns; lumpy cams make the idle lope
   const idle = Math.max(0, 1 - s.rpm / (B.redline * 0.35));
   const f = s.rpm / 120 * (1 + S.lope * idle * (Math.random() - 0.5) * 2);
   eng.o1.frequency.setTargetAtTime(Math.max(4, f), now, 0.025);
   const rf = s.rpm / B.redline;
   eng.lp.frequency.setTargetAtTime(S.lp + inp.gas * S.lpGas + s.rpm * S.lpRpm, now, 0.05);
-  const run = s.stalled && state === 'riding' ? 0 : state === 'riding' ? 1 : state === 'crashed' ? Math.max(0, 1 - crashT * 2) : 0.4;
   const cut = s.cutT > 0 ? 0.35 : 1;                              // limiter / shift cut stutters it
   eng.gain.gain.setTargetAtTime((0.06 + inp.gas * 0.08 + rf * 0.03) * S.gain * 3.5 * run * cut, now, 0.03);
   eng.rg.gain.setTargetAtTime(S.rasp * (0.15 + inp.gas * 0.6 + rf * 0.4) * run * cut, now, 0.05);
-  eng.ng.gain.setTargetAtTime(Math.min(0.25, s.v * s.v * 0.0001), now, 0.1);
 }
 
 // ---------------------------------------------------------------- loop
 let last = performance.now(), acc = 0;
 // handle for automated testing / tinkering in the console
-const api = { get audio() { return { ctx: actx && actx.state, eng: !!eng, muted, gain: eng && eng.gain.gain.value, freq: eng && eng.o1.frequency.value }; }, get state() { return state; }, get s() { return s; }, get B() { return B; }, T, startRun, setBike, setGearbox, step, frozen: false, shift(d) { shiftReq = d; } };
+const api = { get audio() { return { ctx: actx && actx.state, eng: !!eng, worklet: !!(eng && eng.node), level: eng ? (() => { const d = new Float32Array(2048); eng.meter.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length); })() : 0, muted, gain: eng && eng.gain.gain.value, freq: eng && eng.o1.frequency.value }; }, get state() { return state; }, get s() { return s; }, get B() { return B; }, T, startRun, setBike, setGearbox, step, frozen: false, shift(d) { shiftReq = d; } };
 const FIXED = 1 / 120;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
