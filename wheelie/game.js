@@ -901,7 +901,10 @@ function step(dt, inp) {
   const coasting = s.up && s.th >= T.balance && s.th <= T.balance + T.coastWin;
   // the top half of the window floats a long time; the bottom half bleeds
   // speed and sinks back sooner
-  const coastHi = coasting && s.th >= T.balance + T.coastWin / 2;
+  // revving against the limiter with the clutch in isn't a float: the long
+  // top-half coast only happens off the gas or with the clutch out
+  const revvingIn = lever > 0.5 && inp.gas > 0.25;
+  const coastHi = coasting && !revvingIn && s.th >= T.balance + T.coastWin / 2;
   if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= coastHi ? 0.05 : 0.35;
   // on the back wheel the rear brake mostly brings the nose down; it only
   // scrubs off a little speed, so a catch doesn't kill the wheelie
@@ -980,7 +983,7 @@ function step(dt, inp) {
     const nearDrop = Math.max(0, 1 - (s.th - T.dropLine) / T.dropNear);
     const dropP = T.dropPull * nearDrop * Math.max(0, Math.min(1, (s.v - 3) / 10));
     // coasting too slow in the window, it sinks back down unless you give it gas
-    const sink = coasting ? (coastHi ? T.coastPull : T.coastPullLo) * Math.max(0, 1 - s.v / (coastHi ? T.coastV : T.coastVLo)) * Math.max(0, 1 - inp.gas / 0.25) : 0;
+    const sink = coasting ? (coastHi ? T.coastPull : T.coastPullLo) * Math.max(0, 1 - s.v / (coastHi ? T.coastV : T.coastVLo)) * Math.max(0, 1 - inp.gas * (1 - lever) / 0.25) : 0;   // gas only holds it if the clutch is out
     if (s.th > top) {
       // past the coasting window: only the rear brake brings it back. Rolling
       // off or running out of speed won't; leave it and it loops.
