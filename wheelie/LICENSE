@@ -1,0 +1,14 @@
+Copyright (c) 2026 Zerticle. All rights reserved.
+
+The files in this folder (the "Wheelie" game), except those listed below,
+may not be copied, modified, distributed, sold, or used in other works
+without prior written permission from the copyright holder.
+
+You are welcome to play the game at https://zerticle.github.io/wheelie/.
+
+Third-party code
+----------------
+lib/three.module.js and lib/three.core.js are Three.js
+(https://threejs.org), copyright the three.js authors, used under the
+MIT License. See lib/THREE-LICENSE. That license applies to those files
+only, not to the rest of this folder.
