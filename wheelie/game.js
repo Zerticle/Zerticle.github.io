@@ -48,12 +48,12 @@ const T = {
   liftHard: 0.12,                // how much harder a pop gets at 30 mph
   coastWin: 5 * Math.PI / 180,   // just past 12 o'clock: a flat spot where it coasts with no gas or brake
   coastDamp: 2.4,                // how quickly it settles in that window
-  coastV: 4.0,                   // m/s (9 mph): slower than this in the window and it sinks back
+  coastV: 2.7,                   // m/s (6 mph): slower than this in the window and it sinks back
   overPull: 0.6,                 // past the coasting window it always tips over unless braked
   greenW: 12 * Math.PI / 180,    // the green balance zone below 12 o'clock
   coastVLo: 5.4,                 // m/s (12 mph): same for the bottom half of the window
   coastPullLo: 0.7,
-  coastPull: 0.4,                // how gently it sinks
+  coastPull: 0.25,               // how gently it sinks
 };
 const T0 = { ...T };
 // The rider's hips ride with the bike; the torso stays more upright, so the
@@ -683,12 +683,12 @@ function step(dt, inp) {
   // the top half of the window floats a long time; the bottom half bleeds
   // speed and sinks back sooner
   const coastHi = coasting && s.th >= T.balance + T.coastWin / 2;
-  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= coastHi ? 0.15 : 0.35;
+  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= coastHi ? 0.05 : 0.35;
   // on the back wheel the rear brake mostly brings the nose down; it only
   // scrubs off a little speed, so a catch doesn't kill the wheelie
   const brakeA = inp.brake * T.brakeDecel * (s.v > 0.3 ? 1 : 0) * (s.up ? 0.35 : 1);
   const brakeP = inp.brake * T.brakeDecel * (s.v > 0.3 || up ? 1 : 0);   // nose-down moment, even rolling slowly
-  const drag = (0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0)) * (coastHi ? 0.5 : 1) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);   // floating in the window it rolls on
+  const drag = (0.004 * s.v * s.v + (s.v > 0.1 ? 0.25 : 0)) * (coastHi ? 0.3 : 1) + (Math.abs(s.x) > T.roadHalf + 0.8 ? 2.5 : 0);   // floating in the window it rolls on
   s.accel = driveA - brakeA - drag;
   // in the green the drive holds the nose up instead of adding speed past ~97% revs
   const speedA = greenUp && inGear && lever < 0.1 && wheelRpm >= B.redline * 0.97 ? Math.min(0, driveA) : driveA;
