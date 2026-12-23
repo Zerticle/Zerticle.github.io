@@ -57,6 +57,7 @@ const T = {
   coastVLo: 5.4,                 // m/s (12 mph): same for the bottom half of the window
   coastPullLo: 0.7,
   coastPull: 0.25,               // how gently it sinks
+  clutchSink: 0.12,              // steady drift down the window with the clutch in and no gas
 };
 const T0 = { ...T };
 // The rider's hips ride with the bike; the torso stays more upright, so the
@@ -997,6 +998,9 @@ function step(dt, inp) {
     const dropP = T.dropPull * nearDrop * Math.max(0, Math.min(1, (s.v - 3) / 10));
     // coasting too slow in the window, it sinks back down unless you give it gas
     const sink = coasting ? (coastHi ? T.coastPull : T.coastPullLo) * Math.max(0, 1 - s.v / (coastHi ? T.coastV : T.coastVLo)) * Math.max(0, 1 - inp.gas * (1 - lever) / 0.25) : 0;   // gas only holds it if the clutch is out
+    // clutch pulled and off the gas, nothing is holding it: it drifts steadily
+    // down out of the window instead of hanging there until the speed bleeds off
+    const freeSink = coasting && lever > 0.5 && inp.gas < 0.25 ? T.clutchSink : 0;
     if (s.th > top) {
       // past the coasting window: only the rear brake brings it back. Rolling
       // off or running out of speed won't; leave it and it loops.
@@ -1004,7 +1008,7 @@ function step(dt, inp) {
         - T.pitchDamp * s.om) / T.inertia;
     } else
     al = (gTerm + T.drive * engineA - T.brake * brakeP
-      - (T.pitchDamp + T.topDamp * near + (coasting ? T.coastDamp : 0)) * s.om - sink - dropP
+      - (T.pitchDamp + T.topDamp * near + (coasting ? T.coastDamp : 0)) * s.om - sink - freeSink - dropP
       - T.slowPull * Math.max(0, 1 - s.v / T.slowV)) / T.inertia;    // run out of speed and it settles down
   }
   if (!up && al < 0) { al = 0; if (s.om < 0) s.om = 0; }   // front wheel takes the load
