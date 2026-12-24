@@ -58,7 +58,7 @@ const T = {
   coastPullLo: 0.7,
   coastPull: 0.06,               // how gently it sinks
   coastDrag: 0.04,               // share of rolling drag in the top half of the window
-  clutchSink: 0.015,             // steady drift down the window with the clutch in and no gas
+  clutchSink: 0.005,             // steady drift down the window with the clutch in and no gas
   clutchSinkLo: 0.12,            // same, bottom half of the window
   burnout: 0,                    // chance a launch lights up the back tyre instead of lifting
   burnV: 3.0,                    // m/s the bike creeps along at while the tyre's spinning
@@ -919,10 +919,7 @@ function step(dt, inp) {
   const coasting = s.up && s.th >= T.balance && s.th <= T.balance + T.coastWin;
   // the top half of the window floats a long time; the bottom half bleeds
   // speed and sinks back sooner
-  // revving against the limiter with the clutch in isn't a float: the long
-  // top-half coast only happens off the gas or with the clutch out
-  const revvingIn = lever > 0.5 && inp.gas > 0.25;
-  const coastHi = coasting && !revvingIn && s.th >= T.balance + T.coastWin / 2;
+  const coastHi = coasting && s.th >= T.balance + T.coastWin / 2;
   if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= coastHi ? 0.01 : 0.35;
   // on the back wheel the rear brake mostly brings the nose down; it only
   // scrubs off a little speed, so a catch doesn't kill the wheelie
@@ -1015,9 +1012,9 @@ function step(dt, inp) {
     const dropP = T.dropPull * nearDrop * Math.max(0, Math.min(1, (s.v - 3) / 10));
     // coasting too slow in the window, it sinks back down unless you give it gas
     const sink = coasting ? (coastHi ? T.coastPull : T.coastPullLo) * Math.max(0, 1 - s.v / (coastHi ? T.coastV : T.coastVLo)) * Math.max(0, 1 - inp.gas * (1 - lever) / 0.25) : 0;   // gas only holds it if the clutch is out
-    // clutch pulled and off the gas, nothing is holding it: it drifts steadily
+    // clutch pulled (revving or not), nothing is driving it: it drifts steadily
     // down out of the window instead of hanging there until the speed bleeds off
-    const freeSink = coasting && lever > 0.5 && inp.gas < 0.25
+    const freeSink = coasting && lever > 0.5
       ? (s.th >= T.balance + T.coastWin / 2 ? T.clutchSink : T.clutchSinkLo) : 0;
     if (s.th > top) {
       // past the coasting window: only the rear brake brings it back. Rolling
