@@ -1,0 +1,133 @@
+/* Wheelie © 2026 Zerticle. All rights reserved. See LICENSE. */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #000;
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #fff;
+  user-select: none; -webkit-user-select: none; touch-action: none;
+}
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.hidden { display: none !important; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; }
+.panel {
+  position: absolute; top: 16px; padding: 8px 14px; border-radius: 10px;
+  background: rgba(10, 12, 20, .45); backdrop-filter: blur(3px);
+  text-shadow: 0 2px 4px rgba(0,0,0,.5);
+}
+#cur { left: 16px; }
+#best { right: 16px; text-align: right; }
+.label { font-size: 12px; letter-spacing: .18em; opacity: .8; }
+.big { font-size: 52px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.mid { font-size: 30px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.big small, .mid small { font-size: .45em; opacity: .7; }
+#cur.live .big { color: #7dff9a; }
+.label.small { font-size: 11px; margin-top: 4px; }
+/* score boxes: kept compact so they don't cover the view */
+#cur, #best { top: 10px; padding: 5px 10px; border-radius: 8px; }
+#cur .label, #best .label { font-size: 9px; letter-spacing: .14em; }
+#cur .label.small, #best .label.small { font-size: 8px; margin-top: 2px; }
+#cur .big { font-size: 30px; }
+#best .mid { font-size: 22px; }
+@media (max-width: 600px) {
+  #cur .big { font-size: 24px; } #best .mid { font-size: 18px; }
+  #cur .label, #best .label { font-size: 8px; } #cur .label.small, #best .label.small { font-size: 7px; }
+}
+#redBonus { display: none; color: #ff9a3c; font-weight: 800; }
+#cur.red #redBonus { display: inline; }
+#burnBonus { display: none; color: #d9d9d9; font-weight: 800; }
+#cur.burn #burnBonus { display: inline; }
+#cur.red .big { color: #ff9a3c; }
+#gauge {   /* bottom-right, so the bike's own dash stays visible */
+  position: absolute; right: 12px; bottom: 12px;
+  width: 260px; height: 150px;
+}
+@media (max-width: 600px) { #gauge { width: 200px; height: 115px; right: 6px; bottom: 6px; } }
+#msg {
+  position: absolute; left: 0; right: 0; top: 28%; text-align: center;
+  font-size: 40px; font-weight: 900; letter-spacing: .06em;
+  text-shadow: 0 3px 10px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s;
+}
+#msg.show { opacity: 1; }
+
+.screen {
+  position: fixed; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; padding: 20px;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.75));
+}
+.screen h1 {
+  margin: 0; font-size: clamp(48px, 12vw, 110px); font-style: italic; letter-spacing: .04em;
+  transform: rotate(-6deg); color: #ffd23f;
+  text-shadow: 4px 4px 0 #e4572e, 8px 8px 0 rgba(0,0,0,.4);
+}
+.sub { font-size: 18px; opacity: .85; margin: 14px 0 18px; }
+.controls { display: grid; gap: 6px; font-size: 16px; margin-bottom: 14px; }
+.controls b { color: #ffd23f; }
+.tip { max-width: 520px; font-size: 14px; opacity: .8; line-height: 1.5; }
+.green { color: #6dff8a; font-weight: bold; }
+.orange { color: #ff9a2e; font-weight: bold; }
+.hint { font-size: 12px; opacity: .6; margin-top: 8px; }
+.screen button {
+  margin-top: 14px; font: inherit; font-size: 24px; font-weight: 900; letter-spacing: .1em;
+  padding: 14px 46px; border: 0; border-radius: 40px; cursor: pointer;
+  background: #ffd23f; color: #1b1b1b; box-shadow: 0 6px 0 #c79a00;
+}
+.screen button:active { transform: translateY(4px); box-shadow: 0 2px 0 #c79a00; }
+#overStats { font-size: 20px; line-height: 1.7; }
+#overStats b { color: #ffd23f; font-size: 26px; }
+#overStats .rec { color: #6dff8a; font-weight: 900; }
+
+#touch { position: fixed; left: 0; right: 0; bottom: 170px; pointer-events: none; }
+#touch > div { position: absolute; bottom: 0; display: flex; gap: 12px; padding: 0 16px; }
+.tleft { left: 0; } .tright { right: 0; }
+#touch > div.tleft { flex-direction: column; align-items: flex-start; }
+.tleft .row { display: flex; gap: 12px; }
+#gasSlider { pointer-events: auto; position: relative; width: 92px; height: 210px; border-radius: 46px; overflow: hidden;
+  border: 3px solid rgba(255,255,255,.6); background: rgba(0,0,0,.3); touch-action: none; }
+#gasSlider .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(60,200,90,.65); }
+#gasSlider span { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center;
+  color: #fff; font-weight: 800; font-size: 20px; letter-spacing: .05em; pointer-events: none; }
+.tright { align-items: flex-end; }
+#bikeBtn { display: none; position: fixed; top: 16px; left: 16px; width: 60px; height: 60px; border-radius: 16px; z-index: 30;
+  border: 2px solid rgba(255,255,255,.5); background: rgba(10,12,20,.55); padding: 0; touch-action: manipulation; }
+body.touch #bikeBtn { display: flex; align-items: center; justify-content: center; }
+body.touch #cur { left: 88px; }
+#touch button.clutch { background: rgba(80,140,255,.4); font-size: 13px; }
+.screen button.gb { background: rgba(255,255,255,.15); color: #fff; box-shadow: none; font-size: 15px;
+  padding: 8px 16px; margin-bottom: 12px; display: block; margin-left: auto; margin-right: auto; }
+#touch button {
+  pointer-events: auto; width: 84px; height: 84px; border-radius: 50%;
+  border: 3px solid rgba(255,255,255,.6); background: rgba(0,0,0,.3); color: #fff;
+  font: inherit; font-size: 22px; font-weight: 800; touch-action: none;
+}
+#touch button.gas { background: rgba(60,200,90,.4); width: 100px; height: 100px; }
+#touch button.brake { background: rgba(220,60,60,.4); font-size: 15px; }
+#touch button.on { background: rgba(255,255,255,.5); }
+@media (max-width: 600px) {
+  .big { font-size: 38px; } .mid { font-size: 22px; }
+  #touch { bottom: 160px; }
+  #touch button { width: 70px; height: 70px; }
+  #touch button.gas { width: 84px; height: 84px; }
+  #gasSlider { width: 80px; height: 190px; }
+}
+
+.picker { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-bottom: 16px; }
+.screen .bikePick {
+  margin: 0; position: relative; width: 230px; padding: 12px 14px; border-radius: 14px; text-align: left;
+  font-size: 13px; font-weight: 400; letter-spacing: 0; line-height: 1.35;
+  background: rgba(0,0,0,.45); color: #fff; border: 2px solid rgba(255,255,255,.25); box-shadow: none;
+}
+.screen .bikePick b { display: block; font-size: 20px; color: #fff; margin-bottom: 4px; }
+.screen .bikePick i { position: absolute; top: 10px; right: 12px; font-style: normal; opacity: .5; font-size: 12px; }
+.screen .bikePick.on { border-color: #ffd23f; background: rgba(255,210,63,.18); }
+.screen .bikePick.on b { color: #ffd23f; }
+.screen .bikePick:active { transform: none; box-shadow: none; }
+@media (max-height: 700px) { .controls { font-size: 14px; } .screen h1 { font-size: 56px; } }
+/* phones: keyboard keys mean nothing there, so just the two short tips */
+body.touch .controls, body.touch #title .hint { display: none; }
+body.touch .tip { font-size: 15px; opacity: .9; margin-bottom: 8px; }
+@media (max-width: 600px) {
+  .picker { flex-wrap: nowrap; gap: 8px; width: 100%; }
+  .screen .bikePick { width: auto; flex: 1 1 0; padding: 10px 8px; text-align: center; }
+  .screen .bikePick span, .screen .bikePick i { display: none; }
+  .screen .bikePick b { font-size: 15px; margin: 0; }
+}

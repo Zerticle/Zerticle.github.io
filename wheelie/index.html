@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<!-- Wheelie © 2026 Zerticle. All rights reserved. See LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Wheelie</title>
+<meta name="claude:search" content="A first-person 3D motorcycle wheelie game. You ride down an endless industrial parking lot and try to hold the front wheel up as long as possible using throttle, rear brake and weight shift, keeping a pitch needle in the green balance zone. Low-poly warehouses, loading docks, semi trucks and parked cars at sunset; keyboard, gamepad and touch controls, manual gearbox with clutch or automatic; arcade balance game.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="cur" class="panel">
+    <div class="label">SCORE</div>
+    <div class="big"><span id="score">0</span></div>
+    <div class="label small">WHEELIE <span id="curDist">0</span><span class="u"> ft</span> <span id="redBonus">+REDLINE</span> <span id="burnBonus">+BURNOUT</span></div>
+  </div>
+  <div id="best" class="panel">
+    <div class="label">BEST SCORE</div>
+    <div class="mid"><span id="bestScore">0</span></div>
+    <div class="label small">LONGEST WHEELIE <span id="bestDist">0</span><span class="u"> ft</span></div>
+  </div>
+  <canvas id="gauge" width="260" height="150"></canvas>
+  <div id="msg"></div>
+</div>
+
+<div id="title" class="screen">
+  <h1>WHEELIE</h1>
+  <p class="sub">first person · hold it as long as you can</p>
+  <div class="picker">
+    <button class="bikePick" data-bike="moto"><b>Supermoto</b><span>Light single, wide bars. Pops up easy, twitchy on one wheel.</span><i>1</i></button>
+    <button class="bikePick" data-bike="sport"><b>Sport 600</b><span>Inline four, long and planted. Harder to lift, steadier once up.</span><i>2</i></button>
+    <button class="bikePick" data-bike="cruiser"><b>Cruiser</b><span>Heavy V-twin, long and low. Hard to lift, slow and steady once up.</span><i>3</i></button>
+  </div>
+  <div class="controls">
+    <div><b>W / ↑ / RT</b> throttle · roll off, then snap it back on to pop the front up</div>
+    <div><b>S / ↓ / LT</b> rear brake · brings the nose down</div>
+    <div><b>Space / Shift / LB</b> clutch<span class="manualOnly"> · <b>E / Y</b> shift up · <b>Q / X</b> shift down</span></div>
+    <div><b>M</b> sound on/off · <b>U</b> mph / km/h</div>
+  </div>
+  <p class="tip"><b>Clutch dump:</b> pull the clutch, rev it, let the clutch go.<br>
+  <b>Points:</b> 1 per foot wheelied, +50 a second on redline in the <span class="orange">orange</span>.</p>
+  <button id="gbBtn" class="gb">Gearbox</button>
+  <button id="startBtn">RIDE</button>
+  <p class="hint">Enter / Ⓐ · G switches gearbox</p>
+</div>
+
+<div id="over" class="screen hidden">
+  <h1 id="overTitle">CRASHED</h1>
+  <p id="overWhy" class="sub"></p>
+  <div id="overStats"></div>
+  <button id="againBtn">RIDE AGAIN</button>
+  <p class="hint">Space / Enter / Ⓐ</p>
+</div>
+
+<div id="touch" class="hidden">
+  <div class="tleft" id="tshift">
+    <div class="row"><button data-k="clutch" class="clutch">CLUTCH</button><button data-k="down" class="shiftBtn">▼</button><button data-k="up" class="shiftBtn">▲</button></div>
+    <div class="row"><button data-k="brake" class="brake">BRAKE</button></div>
+  </div>
+  <div class="tright">
+    <div id="gasSlider"><div class="fill"></div><span>GAS</span></div>
+  </div>
+</div>
+<button id="bikeBtn" aria-label="Switch bike"><svg viewBox="0 0 64 40" width="46" height="29" aria-hidden="true">
+  <g fill="none" stroke="#fff" stroke-width="3.4"><circle cx="13" cy="30" r="7.8"/><circle cx="51" cy="30" r="7.8"/></g>
+  <g fill="#fff"><circle cx="13" cy="30" r="1.8"/><circle cx="51" cy="30" r="1.8"/>
+  <path d="M2.5 11.5 L9 12.3 L21 15.2 L25.5 11.2 L35 10.3 L40 12.2 L44 7.6 L47.8 8.2 L54.5 14.8 L53.6 18 L45.5 19.6 L40.5 25 L27 25 L22.5 21 L14.5 19 L10 16.2 Z"/></g>
+  <path d="M46.5 16 L51 30 M24 22.5 L13 30" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg></button>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
