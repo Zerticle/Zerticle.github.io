@@ -58,7 +58,7 @@ const T = {
   coastPullLo: 0.7,
   coastPull: 0.06,               // how gently it sinks
   coastDrag: 0.04,               // share of rolling drag in the top half of the window
-  clutchSink: 0.005,             // steady drift down the window with the clutch in and no gas
+  clutchSink: 0.01,              // steady drift down the window with the clutch in and no gas
   clutchSinkLo: 0.12,            // same, bottom half of the window
   burnout: 0,                    // chance a launch lights up the back tyre instead of lifting
   burnV: 3.0,                    // m/s the bike creeps along at while the tyre's spinning
@@ -920,7 +920,7 @@ function step(dt, inp) {
   // the top half of the window floats a long time; the bottom half bleeds
   // speed and sinks back sooner
   const coastHi = coasting && s.th >= T.balance + T.coastWin / 2;
-  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= coastHi ? 0.01 : 0.35;
+  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= coastHi ? 0.04 : 0.35;
   // on the back wheel the rear brake mostly brings the nose down; it only
   // scrubs off a little speed, so a catch doesn't kill the wheelie
   const brakeA = inp.brake * T.brakeDecel * (s.v > 0.3 ? 1 : 0) * (s.up ? 0.35 : 1);

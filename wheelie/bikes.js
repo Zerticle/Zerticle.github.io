@@ -454,6 +454,6 @@ export const BIKES = {
     limiter: { rate: 1.0, cut: 0.06, period: 0.12, dip: 0.92 },
     sound: { fires: [[0, 1], [315 / 720, 0.7]], width: 0.011, tilt: 0.5, drive: 2.8, lp: 1200, lpGas: 1400, lpRpm: 0.15, q: 1.5, rasp: 0.2, raspF: 900, gain: 2.6, lope: 0.045 },
     phys: { balance: 68, gravity: 4.2, gravityTop: 2.2, maxAccel: 8.2, topSpeed: 54, rollTip: 1.9, vTop: 36.7, hiAccel: 2.0, drive: 0.5, brakeDecel: 7, popK: 3.1,
-      dropLine: 33, coastWin: 9, coastDrag: 0.02, coastPull: 0.04, coastV: 1.0, clutchSink: 0.003, burnout: 0.3, liftMax: 9.83, dumpFast: 0.15, inertia: 1.4, fallHeavy: 0.6, topDamp: 0.9, gasLag: 0.1 },
+      dropLine: 33, coastWin: 9, coastDrag: 0.02, coastPull: 0.04, coastV: 1.0, clutchSink: 0.006, burnout: 0.3, liftMax: 9.83, dumpFast: 0.15, inertia: 1.4, fallHeavy: 0.6, topDamp: 0.9, gasLag: 0.1 },
   },
 };
