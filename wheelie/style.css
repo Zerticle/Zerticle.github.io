@@ -121,7 +121,10 @@ body.touch #cur { left: 88px; }
 .screen .bikePick.on { border-color: #ffd23f; background: rgba(255,210,63,.18); }
 .screen .bikePick.on b { color: #ffd23f; }
 .screen .bikePick:active { transform: none; box-shadow: none; }
-@media (max-height: 700px) { .controls { font-size: 14px; } .tip { display: none; } .screen h1 { font-size: 56px; } }
+@media (max-height: 700px) { .controls { font-size: 14px; } .screen h1 { font-size: 56px; } }
+/* phones: keyboard keys mean nothing there, so just the two short tips */
+body.touch .controls, body.touch #title .hint { display: none; }
+body.touch .tip { font-size: 15px; opacity: .9; margin-bottom: 8px; }
 @media (max-width: 600px) {
   .picker { flex-wrap: nowrap; gap: 8px; width: 100%; }
   .screen .bikePick { width: auto; flex: 1 1 0; padding: 10px 8px; text-align: center; }
