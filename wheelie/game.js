@@ -51,14 +51,14 @@ const T = {
   liftHard: 0.12,                // how much harder a pop gets at 30 mph
   coastWin: 5 * Math.PI / 180,   // just past 12 o'clock: a flat spot where it coasts with no gas or brake
   coastDamp: 2.4,                // how quickly it settles in that window
-  coastV: 2.0,                   // m/s (6 mph): slower than this in the window and it sinks back
+  coastV: 1.2,                   // m/s (6 mph): slower than this in the window and it sinks back
   overPull: 0.6,                 // past the coasting window it always tips over unless braked
   greenW: 12 * Math.PI / 180,    // the green balance zone below 12 o'clock
   coastVLo: 5.4,                 // m/s (12 mph): same for the bottom half of the window
   coastPullLo: 0.7,
-  coastPull: 0.15,               // how gently it sinks
-  coastDrag: 0.15,               // share of rolling drag in the top half of the window
-  clutchSink: 0.05,              // steady drift down the window with the clutch in and no gas
+  coastPull: 0.06,               // how gently it sinks
+  coastDrag: 0.04,               // share of rolling drag in the top half of the window
+  clutchSink: 0.015,             // steady drift down the window with the clutch in and no gas
   clutchSinkLo: 0.12,            // same, bottom half of the window
   burnout: 0,                    // chance a launch lights up the back tyre instead of lifting
   burnV: 3.0,                    // m/s the bike creeps along at while the tyre's spinning
@@ -923,7 +923,7 @@ function step(dt, inp) {
   // top-half coast only happens off the gas or with the clutch out
   const revvingIn = lever > 0.5 && inp.gas > 0.25;
   const coastHi = coasting && !revvingIn && s.th >= T.balance + T.coastWin / 2;
-  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= coastHi ? 0.05 : 0.35;
+  if (coasting && driveA < 0 && !(s.limiter > 0)) driveA *= coastHi ? 0.01 : 0.35;
   // on the back wheel the rear brake mostly brings the nose down; it only
   // scrubs off a little speed, so a catch doesn't kill the wheelie
   const brakeA = inp.brake * T.brakeDecel * (s.v > 0.3 ? 1 : 0) * (s.up ? 0.35 : 1);
