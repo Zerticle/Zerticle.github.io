@@ -724,6 +724,7 @@ let state = 'title';
 let s;   // physics state
 let best = 0, bestScore = 0;
 const BURN_PTS = 12;  // points a second for a burnout at full throttle (a wheelie earns more)
+const SLOW_PTS = 20;  // points a second for a wheelie held under 10 mph
 const RED_PTS = 50;   // points a second for holding redline in the orange window
 let shake = 0, crashT = 0, msgT = 0;
 function freshState() {
@@ -732,7 +733,7 @@ function freshState() {
     th: 0, om: 0,             // pitch (rad), pitch rate
     ph: 0, pom: 0,            // roll (rad, + = right), roll rate
     distub: 0,                // wandering sideways disturbance
-    wheelie: 0, runTotal: 0, runBest: 0, inWheelie: false, redPts: 0, onRed: false, burnPts: 0,
+    wheelie: 0, runTotal: 0, runBest: 0, inWheelie: false, redPts: 0, onRed: false, burnPts: 0, slowPts: 0, onSlow: false,
     gear: manual ? -1 : 0, rpm: 1100, accel: 0,
     up: false, dropping: false,  // wheelie established / front coming down
     fk: 0, fkv: 0,               // fork compression and its rate
@@ -764,7 +765,7 @@ function flash(text, secs) {
 
 // score: one point per foot wheelied, plus RED_PTS a second while the
 // engine is on redline with the bike up in the orange coasting window
-const runScore = () => Math.round(s.runTotal * 3.281) + Math.floor(s.redPts + s.burnPts);
+const runScore = () => Math.round(s.runTotal * 3.281) + Math.floor(s.redPts + s.burnPts + s.slowPts);
 function saveScore() {
   const sc = runScore();
   if (sc > bestScore) { bestScore = sc; store.set('wheelie.score.' + B.id, String(sc)); return true; }
@@ -1074,6 +1075,9 @@ function step(dt, inp) {
   s.onRed = s.up && s.th >= T.balance && s.th <= T.balance + T.coastWin && !s.stalled &&
     (s.freeRed || s.limiter > 0 || s.rpm >= B.redline * 0.95);
   if (s.onRed) s.redPts += RED_PTS * dt;
+  // slow wheelies are harder to hold: under 10 mph they earn extra
+  s.onSlow = s.up && s.v < T.snapMax && s.v > 0.3;
+  if (s.onSlow) s.slowPts += SLOW_PTS * dt;
 }
 
 // ---------------------------------------------------------------- per-frame visuals
@@ -1265,6 +1269,7 @@ function updateHud(dt, inp) {
   document.querySelectorAll('.u').forEach(e => e.textContent = ' ' + distUnit());
   cur.classList.toggle('live', s.inWheelie);
   cur.classList.toggle('red', s.onRed);
+  cur.classList.toggle('slow', !!s.onSlow && state === 'riding');
   cur.classList.toggle('burn', !!s.burnout && state === 'riding');
   document.getElementById('bestScore').textContent = Math.max(bestScore, sc);
   document.getElementById('bestDist').textContent = fmtDist(Math.max(best, s.wheelie), 0);

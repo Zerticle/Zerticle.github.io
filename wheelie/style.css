@@ -36,6 +36,8 @@ html, body {
 #cur.red #redBonus { display: inline; }
 #burnBonus { display: none; color: #d9d9d9; font-weight: 800; }
 #cur.burn #burnBonus { display: inline; }
+#slowBonus { display: none; color: #7dc8ff; font-weight: 800; }
+#cur.slow #slowBonus { display: inline; }
 #cur.red .big { color: #ff9a3c; }
 #gauge {   /* bottom-right, so the bike's own dash stays visible */
   position: absolute; right: 12px; bottom: 12px;
