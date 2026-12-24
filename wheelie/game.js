@@ -938,7 +938,10 @@ function step(dt, inp) {
   // it builds in over a second after the clutch is out and the front is down,
   // so a clutch-up or pop is never sped away before it can lift
   s.gripT = s.th <= 0.002 && !s.up && lever < 0.1 ? (s.gripT || 0) + dt : 0;
-  const grip = 1 + (T.groundAccel - 1) * Math.max(0, Math.min(1, (s.gripT - 0.5) / 0.6));
+  // and only past throttle-pop speeds (10 mph), so the slow end where you
+  // snap it up pulls just like it always did
+  const gripV = Math.max(0, Math.min(1, (s.v - T.snapMax) / 3));
+  const grip = 1 + (T.groundAccel - 1) * gripV * Math.max(0, Math.min(1, (s.gripT - 0.5) / 0.6));
   let net = (speedA > 0 ? speedA * grip : speedA) * T.speedGain - drag;
   const V0 = 13.41;
   if (s.v > V0 && inGear && lever < 0.1 && speedA > 0 && gasE > 0)
