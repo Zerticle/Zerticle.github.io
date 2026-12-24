@@ -58,8 +58,10 @@ const T = {
   coastPullLo: 0.7,
   coastPull: 0.25,               // how gently it sinks
   coastDrag: 0.3,                // share of rolling drag in the top half of the window
-  clutchSink: 0.12,
-  clutchSinkLo: 0.12,             // same, bottom half of the window              // steady drift down the window with the clutch in and no gas
+  clutchSink: 0.12,              // steady drift down the window with the clutch in and no gas
+  clutchSinkLo: 0.12,            // same, bottom half of the window
+  burnout: 0,                    // chance a launch lights up the back tyre instead of lifting
+  burnV: 3.0,                    // m/s the bike creeps along at while the tyre's spinning
 };
 const T0 = { ...T };
 // The rider's hips ride with the bike; the torso stays more upright, so the
@@ -660,7 +662,12 @@ function audioWake() {
     const nf = actx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 600; nf.Q.value = 0.6;
     const ng = actx.createGain(); ng.gain.value = 0;
     ns.connect(nf); nf.connect(ng); ng.connect(master); ns.start();
-    eng = { master, meter, hp, lp, gain, shaper, o1, rf, rg, ng, node: null };
+    // tyre squeal: noise squeezed into a narrow, wavering band
+    const ss = actx.createBufferSource(); ss.buffer = buf; ss.loop = true;
+    const sf = actx.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 2100; sf.Q.value = 6;
+    const sg = actx.createGain(); sg.gain.value = 0;
+    ss.connect(sf); sf.connect(sg); sg.connect(hp); ss.start();
+    eng = { master, meter, hp, lp, gain, shaper, o1, rf, rg, ng, sf, sg, node: null };
     engineVoice();
     // the realistic engine runs in an audio worklet; until it loads (or if the
     // browser can't), the simpler oscillator engine above plays instead
@@ -973,7 +980,11 @@ function step(dt, inp) {
   s.leverPrev = lever; s.prevGas = inp.gas;
   if (pop > 0) {
     s.lastPop = canLift ? Math.min(1, pop) : 0;
-    if (canLift && !s.up && !s.dropping && s.th < T.dropLine) s.om += T.popK * pop;
+    if (T.burnout && pop > 0.25 && canLift && !s.up && s.th < 0.05 && s.v < 3 && Math.random() < T.burnout) {
+      // the back tyre breaks loose instead: burnout
+      s.burnout = true; s.burnRpm = Math.max(s.rpm, B.redline * 0.7); s.burnCut = 0; s.lastPop = 0;
+      flash('BURNOUT!', 1.2);
+    } else if (canLift && !s.up && !s.dropping && s.th < T.dropLine) s.om += T.popK * pop;
   }
 
   // pitch: gravity pulls away from the balance point, drive lifts, rear brake drops
@@ -1032,6 +1043,24 @@ function step(dt, inp) {
   // steering is off for now: the bike runs dead straight down the middle
   s.ph = s.pom = s.heading = s.x = 0;
 
+  // burnout: the front stays planted, the tyre spins and smokes and the bike
+  // only creeps forward. Roll off (or pull the clutch) and it hooks up again.
+  if (s.burnout) {
+    if (inp.gas < 0.3 || lever > 0.5 || s.stalled) s.burnout = false;
+    else {
+      s.th = 0; s.om = 0; s.up = false; s.dropping = false;
+      s.burnCut = Math.max(0, s.burnCut - dt);
+      if (inp.gas > 0.9) {
+        s.burnRpm += (s.burnCut > 0 ? -1 : 1) * B.limiter.rate * B.redline * dt;
+        if (s.burnRpm >= B.redline) { s.burnRpm = B.redline; s.burnCut = B.limiter.cut; }
+      } else s.burnRpm += (B.redline * (0.45 + 0.55 * inp.gas) - s.burnRpm) * Math.min(1, dt * 6);
+      s.rpm = s.burnRpm;
+      s.v = Math.min(T.burnV, s.v + (T.burnV - s.v) * Math.min(1, dt * 4));
+      s.wheelSpin += s.rpm / B.redline * 90 * dt;
+      shake = Math.max(shake, 0.12);
+    }
+  }
+
   const dd = s.v * dt;
   s.dist += dd;
   s.wheelSpin += dd / B.wheelR;
@@ -1080,7 +1109,48 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new TH
 const gaugeCtx = document.getElementById('gauge').getContext('2d');
 let t = 0, dashT = 0;
 
+// burnout smoke: a pool of soft sprites that billow out round the back tyre
+const smokeTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(215,215,218,1)'); gr.addColorStop(0.5, 'rgba(190,190,195,0.55)'); gr.addColorStop(1, 'rgba(180,180,185,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const smoke = [];
+for (let i = 0; i < 70; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0 }));
+  sp.visible = false; scene.add(sp);
+  smoke.push({ sp, age: 9, life: 1, vel: new THREE.Vector3() });
+}
+let smokeAcc = 0, smokeNext = 0;
+const tyreW = new THREE.Vector3();
+function updateSmoke(dt) {
+  if (s.burnout && state === 'riding') {
+    smokeAcc += dt * 45;
+    P.rear.getWorldPosition(tyreW);
+    while (smokeAcc >= 1) {
+      smokeAcc -= 1;
+      const p = smoke[smokeNext]; smokeNext = (smokeNext + 1) % smoke.length;
+      p.age = 0; p.life = 1.8 + Math.random() * 1.4;
+      p.sp.position.set(tyreW.x + (Math.random() - 0.5) * 0.5, 0.25, tyreW.z + Math.random() * 0.3);
+      p.vel.set((Math.random() - 0.5) * 4.5, 0.35 + Math.random() * 0.8, -s.v - 0.6 - Math.random() * 2.2);   // rolls forward round the rider
+      p.sp.visible = true;
+    }
+  }
+  for (const p of smoke) {
+    if (p.age >= p.life) { p.sp.visible = false; continue; }
+    p.age += dt;
+    const k = p.age / p.life;
+    p.sp.position.addScaledVector(p.vel, dt);
+    p.vel.multiplyScalar(1 - dt * 0.8);
+    p.sp.scale.setScalar(0.6 + k * 5);
+    p.sp.material.opacity = 0.8 * (1 - k) ** 1.3 * Math.min(1, p.age * 6);
+  }
+}
+
 function updateWorld(dt) {
+  updateSmoke(dt);
   const z = -s.dist;
   // ground tiles snap to their own repeat so the pattern stays put
   road.position.z = Math.round(z / ROAD_TILE) * ROAD_TILE - ROAD_LEN / 2 + 60;
@@ -1242,7 +1312,7 @@ function updateHud(dt, inp) {
   if (!s.up && !(s.limiter > 0)) {
     const ok = s.gear >= 0 && s.gear < B.liftGear && s.v <= T.liftMax && !s.stalled;
     const revving = s.lever > 0.5 && s.v < 0.6;
-    const why = s.stalled ? 'STALLED · PULL CLUTCH' : s.gear < 0 ? 'NEUTRAL · ' + (isTouch ? '▲' : 'E') + ' FOR 1ST'
+    const why = s.burnout ? 'BURNOUT · ROLL OFF TO HOOK UP' : s.stalled ? 'STALLED · PULL CLUTCH' : s.gear < 0 ? 'NEUTRAL · ' + (isTouch ? '▲' : 'E') + ' FOR 1ST'
       : ok ? (revving ? 'REV IT · DUMP IT' : s.v > T.snapMax || s.gear > 0 ? 'CLUTCH UP ONLY' : 'POP READY')
       : s.gear >= B.liftGear ? 'GEAR TOO HIGH' : 'TOO FAST';
     g.font = 'bold 11px Trebuchet MS, sans-serif';
@@ -1261,9 +1331,12 @@ function updateAudio(inp) {
   const S = B.sound;
   const run = s.stalled && state === 'riding' ? 0 : state === 'riding' ? 1 : state === 'crashed' ? Math.max(0, 1 - crashT * 2) : 0.4;
   eng.ng.gain.setTargetAtTime(Math.min(0.25, s.v * s.v * 0.0001), now, 0.1);
+  // tyre squeal while it's lit up
+  eng.sg.gain.setTargetAtTime(s.burnout && state === 'riding' ? 0.35 + 0.25 * inp.gas : 0, now, 0.04);
+  eng.sf.frequency.setTargetAtTime(1900 + 500 * Math.random(), now, 0.03);
   if (eng.node) {                                    // exhaust model
     const P = eng.node.parameters;
-    const bouncing = s.revCut > 0 || (s.onLimit && s.cutT > 0);
+    const bouncing = s.revCut > 0 || (s.onLimit && s.cutT > 0) || (s.burnout && s.burnCut > 0);
     P.get('rpm').setTargetAtTime(s.stalled ? 0 : s.rpm * (s.onLimit && s.cutT > 0 ? B.limiter.dip : 1), now, 0.008);
     P.get('gas').setTargetAtTime(inp.gas, now, 0.02);
     P.get('cut').setValueAtTime(bouncing ? 1 : 0, now);
